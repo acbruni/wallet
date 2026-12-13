@@ -1,12 +1,12 @@
 # Wallet
 
-Wallet è un'applicazione web per la gestione delle finanze personali. Tiene separati il conto e i contanti, registra in automatico gli abbonamenti e prevede il saldo di fine mese. Si adatta al tema chiaro e scuro del dispositivo e può essere installata sulla schermata Home come una normale app.
+Wallet è un'applicazione web per la gestione delle finanze personali. Tiene separati il conto e i contanti, registra in automatico gli abbonamenti, prevede il saldo di fine mese e tiene traccia degli obiettivi di acquisto. Si adatta al tema chiaro e scuro del dispositivo e può essere installata sulla schermata Home come una normale app.
 
 **Indirizzo:** https://acbruni.github.io/wallet/
 
 ## Sezioni
 
-Il menu comprende due sezioni e le impostazioni. Su telefono è collocato in basso e il logo compare al centro, sopra il titolo della pagina; sul computer menu e logo si trovano in alto.
+Il menu comprende tre sezioni e le impostazioni. Su telefono è collocato in basso e il logo compare al centro, sopra il titolo della pagina; sul computer menu e logo si trovano in alto.
 
 ### Conto
 
@@ -19,7 +19,11 @@ Il menu comprende due sezioni e le impostazioni. Su telefono è collocato in bas
 
 - **Saldo del denaro liquido**, separato dai movimenti digitali
 - **Entrate e uscite in contanti** del mese corrente
-- **Ripartizione delle spese** per categoria e storico dedicato
+- **Storico dedicato**, con la ripartizione delle uscite per categoria in ciascun mese
+
+### Salvadanaio
+
+- **Obiettivi** di acquisto, ciascuno con la cifra da raggiungere, quanto è già stato accantonato, quanto manca e la percentuale raggiunta
 
 ### Impostazioni
 
@@ -41,9 +45,9 @@ Al primo avvio è possibile scegliere dove conservare i propri movimenti:
 - **Solo sul dispositivo.** Non è richiesto alcun account; i dati possono essere esportati in qualsiasi momento.
 - **In un repository privato GitHub.** I dati vengono sincronizzati tra tutti i dispositivi e ogni modifica è registrata nella cronologia del repository.
 
-In entrambi i casi i dati non transitano da server di terze parti e non vengono raccolti, analizzati o condivisi. Anche nomi e saldi dei conti aggiuntivi stanno nello stesso posto degli altri dati e vengono cancellati con **Cancella tutto**. Il token di accesso a GitHub è conservato esclusivamente sul dispositivo. Anche i caratteri tipografici sono inclusi nell'applicazione: il sito non effettua richieste a servizi esterni, a parte GitHub quando la sincronizzazione è attiva.
+In entrambi i casi i dati non transitano da server di terze parti e non vengono raccolti, analizzati o condivisi. Anche i conti aggiuntivi e gli obiettivi stanno nello stesso posto degli altri dati e vengono cancellati con **Cancella tutto**. Il token di accesso a GitHub è conservato esclusivamente sul dispositivo. Anche i caratteri tipografici sono inclusi nell'applicazione: il sito non effettua richieste a servizi esterni, a parte GitHub quando la sincronizzazione è attiva.
 
-In fondo alle Impostazioni, **Cancella tutto** elimina movimenti, abbonamenti, conti e saldi iniziali. Se la sincronizzazione è attiva, svuota anche il file nella repository privata, e la cancellazione si estende così a tutti i dispositivi collegati; al termine GitHub viene scollegato e il token rimosso. La cronologia della repository conserva però le versioni precedenti del file: per eliminarle del tutto occorre cancellare la repository da GitHub e revocare il token.
+In fondo alle Impostazioni, **Cancella tutto** elimina movimenti, abbonamenti, conti, saldi iniziali e obiettivi. Se la sincronizzazione è attiva, svuota anche il file nella repository privata, e la cancellazione si estende così a tutti i dispositivi collegati; al termine GitHub viene scollegato e il token rimosso. La cronologia della repository conserva però le versioni precedenti del file: per eliminarle del tutto occorre cancellare la repository da GitHub e revocare il token.
 
 ### Configurazione della sincronizzazione
 

@@ -1,11 +1,11 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { ArrowDownLeft, ArrowUpRight, Banknote, ChevronDown, ChevronRight, Eye, EyeOff, Landmark, Plus, Repeat } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Banknote, PiggyBank, ChevronDown, ChevronRight, Eye, EyeOff, Landmark, Plus, Repeat } from "lucide-react";
 import { balanceAt, liveRules, liveTx, monthlyCost, monthsFor, nextDateOf } from "./finance";
 import { HistorySection, type RowActions } from "./History";
 import { accountIdOf, accountOf, activeBankAccounts, todayLocal, type Account, type BankAccount, type Ledger, type MoneyKind, type Rule } from "./ledger";
 import { fmt, monthName } from "./ui";
 
-export type Tab = "conto" | "contanti";
+export type Tab = "conto" | "contanti" | "salvadanaio";
 
 export type ViewProps = {
   ledger: Ledger;
@@ -262,14 +262,12 @@ export function CashView(p: ViewProps) {
   return (
     <PageLayout
       side={
-        <>
-          <Hero label="Contanti" cents={balance} hidden={hidden} setHidden={p.setHidden}>
-            <div className="mt-5 grid grid-cols-2 gap-2">
-              <Stat label={`Entrate · ${m}`} cents={month.inc} hidden={hidden} tone="in" icon={<ArrowUpRight size={14} aria-hidden />} />
-              <Stat label={`Uscite · ${m}`} cents={month.exp} hidden={hidden} tone="out" icon={<ArrowDownLeft size={14} aria-hidden />} />
-            </div>
-          </Hero>
-        </>
+        <Hero label="Contanti" cents={balance} hidden={hidden} setHidden={p.setHidden}>
+          <div className="mt-5 grid grid-cols-2 gap-2">
+            <Stat label={`Entrate · ${m}`} cents={month.inc} hidden={hidden} tone="in" icon={<ArrowUpRight size={14} aria-hidden />} />
+            <Stat label={`Uscite · ${m}`} cents={month.exp} hidden={hidden} tone="out" icon={<ArrowDownLeft size={14} aria-hidden />} />
+          </div>
+        </Hero>
       }
       main={
         <div>
@@ -285,4 +283,5 @@ export function CashView(p: ViewProps) {
 export const TABS: { id: Tab; label: string; icon: (s: number) => ReactNode }[] = [
   { id: "conto", label: "Conto", icon: (s) => <Landmark size={s} aria-hidden /> },
   { id: "contanti", label: "Contanti", icon: (s) => <Banknote size={s} aria-hidden /> },
+  { id: "salvadanaio", label: "Salvadanaio", icon: (s) => <PiggyBank size={s} aria-hidden /> },
 ];

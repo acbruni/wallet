@@ -5,6 +5,7 @@ import { liveTx } from "./finance";
 import { TxRow, type RowActions } from "./History";
 import { accountIdOf, accountOf, activeBankAccounts, bankIdOf, dayInMonth, todayLocal, uid, type Account, type MoneyKind, type Rule, type Tx } from "./ledger";
 import { haptic, standalone } from "./platform";
+import { PiggyView } from "./Piggy";
 import { PullToRefresh } from "./PullToRefresh";
 import { SETTINGS_TITLE, SettingsView, type SettingsPage } from "./Settings";
 import { TxForm, type TxDraft } from "./TxForm";
@@ -18,6 +19,7 @@ type Route = { tab: Section; sub: SettingsPage };
 const PAGE_TITLE: Record<Section, string> = {
   conto: "Conto",
   contanti: "Contanti",
+  salvadanaio: "Salvadanaio",
   impostazioni: "Impostazioni",
 };
 
@@ -123,7 +125,7 @@ export function App() {
       else if (k === "e") { e.preventDefault(); openAdd("entrata"); }
       else if (k === "/") { e.preventDefault(); go("impostazioni/cerca"); }
       else if (k === "h") setHidden((v) => !v);
-      else if (["1", "2"].includes(k)) go(TABS[Number(k) - 1]!.id);
+      else if (["1", "2", "3"].includes(k)) go(TABS[Number(k) - 1]!.id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -336,6 +338,7 @@ export function App() {
         <div key={`${tab}/${sub ?? ""}`} className="view">
           {tab === "conto" && <AccountView {...viewProps} />}
           {tab === "contanti" && <CashView {...viewProps} />}
+          {tab === "salvadanaio" && <PiggyView ledger={ledger} update={update} hidden={hidden} setHidden={setHidden} />}
           {tab === "impostazioni" && sub !== "cerca" && (
             <SettingsView
               page={sub}

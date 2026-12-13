@@ -12,16 +12,16 @@ import {
   Code,
   Copy,
   Download,
-  EyeOff,
   ExternalLink,
+  EyeOff,
   FileJson,
   Globe,
   History,
-  Keyboard,
   KeyRound,
+  Keyboard,
   Landmark,
-  Pencil,
   LogOut,
+  Pencil,
   Plus,
   QrCode,
   RefreshCw,
@@ -31,6 +31,7 @@ import {
   Search,
   ShieldCheck,
   Smartphone,
+  Target,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -255,6 +256,7 @@ export function SettingsView({
           transactions: incoming.transactions.map((t) => ({ ...t, updatedAt: now })),
           rules: incoming.rules.map((r) => ({ ...r, updatedAt: now })),
           accounts: activeBankAccounts(incoming).map((a) => ({ ...a, initialBalanceUpdatedAt: now, updatedAt: now })),
+          goals: incoming.goals.map((g) => ({ ...g, updatedAt: now })),
         };
         update((l) => mergeLedgers(l, stamped));
         setMsg(`Importati ${incoming.transactions.filter((t) => !t.deleted).length} movimenti.`);
@@ -439,7 +441,7 @@ function DeletePage({
       </span>
       <h2 className="mt-4 text-center text-[22px] font-bold">Eliminare tutti i dati?</h2>
       <p className="mx-auto mt-2 max-w-sm text-center text-[15px] leading-relaxed text-[var(--dim)]">
-        Vengono cancellati movimenti, abbonamenti, conti e saldi iniziali
+        Vengono cancellati movimenti, abbonamenti, conti, saldi iniziali e obiettivi
         {config
           ? ` su tutti i dispositivi collegati: il file nella repository privata ${config.owner}/${config.repo} viene svuotato. Al termine GitHub viene scollegato e il token rimosso.`
           : "."}{" "}
@@ -607,13 +609,13 @@ function AmountPage({ label, cents, onSave }: { label: string; cents: number; on
 const PRIVACY: [ReactNode, string, string][] = [
   [<Code size={17} />, "Open source", "Il codice di Wallet è pubblico su GitHub: chiunque può leggerlo e verificare cosa fa l'app."],
   [<Smartphone size={17} />, "Dati sul tuo dispositivo", "Wallet non ha un server. I movimenti sono salvati nel browser di questo dispositivo e non lasciano il telefono o il computer, a meno che tu non scelga di sincronizzarli."],
-  [<Cloud size={17} />, "Sincronizzazione facoltativa", "Se colleghi GitHub, i dati vengono scritti direttamente nella tua repository privata, senza passare da altri servizi. Solo tu puoi vederla. Anche nomi e saldi dei conti aggiuntivi stanno nello stesso file e vengono cancellati con Cancella tutto."],
+  [<Cloud size={17} />, "Sincronizzazione facoltativa", "Se colleghi GitHub, i dati vengono scritti direttamente nella tua repository privata, senza passare da altri servizi. Solo tu puoi vederla. Anche i conti aggiuntivi e gli obiettivi del Salvadanaio stanno nello stesso file e vengono cancellati con Cancella tutto."],
   [<KeyRound size={17} />, "Il tuo token", "Il token di GitHub resta salvato solo su questo dispositivo e può accedere unicamente alla repository dei dati che hai scelto. Puoi revocarlo in qualsiasi momento dalle impostazioni di GitHub."],
   [<QrCode size={17} />, "Il codice QR", "Il codice QR e il link per collegare un altro dispositivo contengono il tuo token di GitHub: chi li ha può collegarsi alla repository dei tuoi dati. Trattali come una password: non mostrarli, fotografarli o inviarli ad altri, e se usi il link mandalo solo a te stesso. Se sospetti che qualcuno li abbia visti, revoca il token dalle impostazioni di GitHub e creane uno nuovo."],
   [<ScanLine size={17} />, "La fotocamera", "Wallet usa la fotocamera solo quando premi Inquadra il codice QR, e solo per leggere quel codice. Le immagini non vengono salvate né inviate da nessuna parte e la fotocamera si spegne appena il codice è letto o chiudi la finestra."],
   [<EyeOff size={17} />, "Nessun tracciamento", "Niente pubblicità, statistiche o cookie di profilazione. Wallet non raccoglie, non vende e non condivide alcuna informazione."],
   [<Globe size={17} />, "Ospitata su GitHub Pages", "Come per qualsiasi sito, GitHub può registrare dati tecnici di accesso, come l'indirizzo IP, secondo la propria informativa sulla privacy."],
-  [<Trash2 size={17} />, "Cancellare tutto", "In fondo alle Impostazioni, Cancella tutto elimina movimenti, abbonamenti, conti e saldi iniziali. Se GitHub è collegato, svuota anche il file nella repository privata, quindi la cancellazione vale per tutti i dispositivi collegati; al termine GitHub viene scollegato e il token rimosso. La cronologia della repository su GitHub conserva però le versioni precedenti del file: per eliminarle del tutto cancella la repository da GitHub e revoca il token."],
+  [<Trash2 size={17} />, "Cancellare tutto", "In fondo alle Impostazioni, Cancella tutto elimina movimenti, abbonamenti, conti, saldi iniziali e obiettivi. Se GitHub è collegato, svuota anche il file nella repository privata, quindi la cancellazione vale per tutti i dispositivi collegati; al termine GitHub viene scollegato e il token rimosso. La cronologia della repository su GitHub conserva però le versioni precedenti del file: per eliminarle del tutto cancella la repository da GitHub e revoca il token."],
 ];
 
 function PrivacyPage() {
@@ -707,12 +709,23 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <Banknote size={17} />,
         title: "Tenere traccia dei contanti",
-        text: "I contanti hanno un saldo separato dal conto. Registra quando ne ricevi e quando ne spendi: in alto vedi quanti ne hai, le entrate e le uscite del mese e, sotto, in cosa li hai spesi divisi per categoria.",
+        text: "I contanti hanno un saldo separato dal conto. Registra quando ne ricevi e quando ne spendi: in alto vedi quanti ne hai e le entrate e le uscite del mese, sotto lo storico.",
       },
       {
         icon: <ArrowLeftRight size={17} />,
         title: "Conto o contanti",
         text: "In ogni movimento la riga Pagato con (o Ricevuto su) indica se riguarda il conto o i contanti. Puoi cambiarla in qualsiasi momento modificando il movimento.",
+      },
+    ],
+  },
+  {
+    title: "Salvadanaio",
+    items: [
+      {
+        icon: <Target size={17} />,
+        title: "Obiettivi",
+        text: "Per ogni cosa che vuoi comprare vedi quanto hai messo da parte, quanto manca e a che punto sei. Quando arrivi alla cifra compare Raggiunto.",
+        steps: ["Tocca + accanto a Obiettivi.", "Scrivi la cifra da raggiungere, cosa vuoi comprare e quanto hai già messo da parte.", "Per aggiornarlo o eliminarlo, tocca l'obiettivo."],
       },
     ],
   },
@@ -753,7 +766,7 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <Trash2 size={17} />,
         title: "Cancellare tutto",
-        text: "In fondo alle Impostazioni trovi Cancella tutto: elimina movimenti, abbonamenti, conti e saldi iniziali. Se hai collegato GitHub, svuota anche il file nella repository privata, quindi la cancellazione vale per tutti i dispositivi collegati; al termine GitHub viene scollegato e il token rimosso. Se vuoi conservare una copia, salva prima un backup completo: potrai reimportarlo in qualsiasi momento.",
+        text: "In fondo alle Impostazioni trovi Cancella tutto: elimina movimenti, abbonamenti, conti, saldi iniziali e obiettivi. Se hai collegato GitHub, svuota anche il file nella repository privata, quindi la cancellazione vale per tutti i dispositivi collegati; al termine GitHub viene scollegato e il token rimosso. Se vuoi conservare una copia, salva prima un backup completo: potrai reimportarlo in qualsiasi momento.",
         steps: ["Apri Impostazioni e scorri fino in fondo.", "Tocca Cancella tutto.", "Scrivi CANCELLA e conferma."],
       },
       {
@@ -764,12 +777,12 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <EyeOff size={17} />,
         title: "Nascondere gli importi",
-        text: "Tocca l'occhio accanto al saldo per nascondere o mostrare tutte le cifre, utile quando usi l'app in pubblico.",
+        text: "Tocca l'occhio accanto al saldo, o accanto agli Obiettivi nel Salvadanaio, per nascondere o mostrare tutte le cifre: utile quando usi l'app in pubblico.",
       },
       {
         icon: <Keyboard size={17} />,
         title: "Scorciatoie sul computer",
-        text: "1 e 2 aprono Conto e Contanti, N aggiunge un'uscita, E un'entrata, / apre la ricerca, H nasconde o mostra gli importi.",
+        text: "1, 2 e 3 aprono Conto, Contanti e Salvadanaio, N aggiunge un'uscita, E un'entrata, / apre la ricerca, H nasconde o mostra gli importi.",
       },
     ],
   },

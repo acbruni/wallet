@@ -1,4 +1,4 @@
-const CACHE = "wallet-v42";
+const CACHE = "wallet-v44";
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "./manifest.webmanifest", "./icon-192.png?v=4"])).then(() => self.skipWaiting()));
 });

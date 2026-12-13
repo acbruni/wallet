@@ -45,6 +45,16 @@ export type BankAccount = {
   deleted?: boolean;
 };
 
+export type Goal = {
+  id: string;
+  name: string;
+  targetCents: number;
+  savedCents: number;
+  createdAt: number;
+  updatedAt: number;
+  deleted?: boolean;
+};
+
 export const DEFAULT_ACCOUNT_ID = "conto-1";
 
 const defaultBankAccount = (initialBalanceCents = 0, updatedAt = 0): BankAccount => ({
@@ -65,6 +75,7 @@ export type Ledger = {
   transactions: Tx[];
   rules: Rule[];
   accounts: BankAccount[];
+  goals: Goal[];
   clearedAt?: number;
 };
 
@@ -77,6 +88,7 @@ export const emptyLedger = (): Ledger => ({
   transactions: [],
   rules: [],
   accounts: [],
+  goals: [],
   clearedAt: 0,
 });
 
@@ -179,6 +191,7 @@ export function mergeLedgers(a: Ledger, b: Ledger): Ledger {
     transactions: mergeById(a.transactions, b.transactions).filter((t) => t.updatedAt > clearedAt),
     rules: mergeById(a.rules, b.rules).filter((r) => r.updatedAt > clearedAt),
     accounts: mergeById(a.accounts ?? [], b.accounts ?? []).filter((x) => x.updatedAt > clearedAt),
+    goals: mergeById(a.goals ?? [], b.goals ?? []).filter((g) => g.updatedAt > clearedAt),
   };
 }
 
@@ -188,14 +201,16 @@ export function serializeLedger(l: Ledger): string {
   );
   const rules = [...l.rules].sort((x, y) => x.id.localeCompare(y.id));
   const accounts = [...(l.accounts ?? [])].sort((x, y) => x.createdAt - y.createdAt || x.id.localeCompare(y.id));
+  const goals = [...(l.goals ?? [])].sort((x, y) => x.createdAt - y.createdAt || x.id.localeCompare(y.id));
   const lines = [
     "{",
-    `  "version": 3,`,
+    `  "version": 4,`,
     `  "initialBalanceCents": ${l.initialBalanceCents},`,
     `  "initialBalanceUpdatedAt": ${l.initialBalanceUpdatedAt},`,
     `  "initialCashCents": ${l.initialCashCents},`,
     `  "initialCashUpdatedAt": ${l.initialCashUpdatedAt},`,
     `  "clearedAt": ${l.clearedAt ?? 0},`,
+    `  "goals": [${goals.length ? "\n" + goals.map((g) => "    " + JSON.stringify(g)).join(",\n") + "\n  " : ""}],`,
     `  "rules": [${rules.length ? "\n" + rules.map((r) => "    " + JSON.stringify(r)).join(",\n") + "\n  " : ""}],`,
     `  "accounts": [${accounts.length ? "\n" + accounts.map((a) => "    " + JSON.stringify(a)).join(",\n") + "\n  " : ""}],`,
     `  "transactions": [${txs.length ? "\n" + txs.map((t) => "    " + JSON.stringify(t)).join(",\n") + "\n  " : ""}]`,
@@ -215,7 +230,7 @@ export function parseLedger(raw: unknown): Ledger {
   const obj = raw as Record<string, unknown>;
   const now = Date.now();
   if (obj.version === 1) return fromV1Backup(obj, now);
-  if (obj.version !== 2 && obj.version !== 3) throw new Error("Versione del file non riconosciuta");
+  if (obj.version !== 2 && obj.version !== 3 && obj.version !== 4) throw new Error("Versione del file non riconosciuta. Aggiorna Wallet trascinando la pagina verso il basso o riaprendola.");
   const txs = Array.isArray(obj.transactions) ? obj.transactions : [];
   const rules = Array.isArray(obj.rules) ? obj.rules : [];
   const accounts = (Array.isArray(obj.accounts) ? obj.accounts : []).filter(isBankAccount);
@@ -228,11 +243,21 @@ export function parseLedger(raw: unknown): Ledger {
     clearedAt: Number(obj.clearedAt) || 0,
     transactions: txs.filter(isTx),
     rules: rules.filter(isRule),
+    goals: (Array.isArray(obj.goals) ? obj.goals : []).filter(isGoal),
     accounts:
       accounts.length > 0
         ? accounts
         : [defaultBankAccount(Number(obj.initialBalanceCents) || 0, Number(obj.initialBalanceUpdatedAt) || 0)],
   };
+}
+
+function isGoal(g: unknown): g is Goal {
+  const x = g as Goal;
+  return (
+    !!x && typeof x.id === "string" && typeof x.name === "string" &&
+    Number.isInteger(x.targetCents) && Number.isInteger(x.savedCents) &&
+    typeof x.createdAt === "number" && typeof x.updatedAt === "number"
+  );
 }
 
 function isBankAccount(a: unknown): a is BankAccount {

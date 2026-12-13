@@ -522,7 +522,7 @@ html.pulling .logo-bubble {
 }
 html.pulling .card { background: var(--glass-sheen), var(--glass-strong); }
 @media (max-width: 1023.98px) {
-  html:not([data-platform="android"]) .appbar { max-width: 17rem; }
+  html:not([data-platform="android"]) .appbar { max-width: 21rem; }
   html:not([data-platform="android"]) .appbar .topbar {
     border-radius: 999px;
     padding: 0.3rem;
