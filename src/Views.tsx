@@ -250,16 +250,12 @@ export function CashView(p: ViewProps) {
   const month = useMemo(() => {
     let inc = 0;
     let exp = 0;
-    const by = new Map<string, number>();
     for (const t of liveTx(ledger)) {
       if (!t.date.startsWith(monthKey) || accountOf(t) !== "contanti" || t.kind === "trasferimento") continue;
       if (t.kind === "entrata") inc += t.amountCents;
-      else {
-        exp += t.amountCents;
-        by.set(t.category, (by.get(t.category) ?? 0) + t.amountCents);
-      }
+      else exp += t.amountCents;
     }
-    return { inc, exp, cats: [...by.entries()].sort((a, b) => b[1] - a[1]) };
+    return { inc, exp };
   }, [ledger, monthKey]);
   const m = monthName(monthKey).toLowerCase();
 
@@ -273,27 +269,6 @@ export function CashView(p: ViewProps) {
               <Stat label={`Uscite · ${m}`} cents={month.exp} hidden={hidden} tone="out" icon={<ArrowDownLeft size={14} aria-hidden />} />
             </div>
           </Hero>
-          {month.cats.length > 0 && (
-            <section aria-label="In cosa" className="card p-4">
-              <CardTitle icon={<Banknote size={17} aria-hidden />} title={`In cosa · ${m}`} />
-              <ul className="mt-3 space-y-3">
-                {month.cats.map(([cat, cents]) => {
-                  const pct = month.exp > 0 ? Math.round((cents / month.exp) * 100) : 0;
-                  return (
-                    <li key={cat}>
-                      <div className="flex items-baseline justify-between gap-3 text-sm">
-                        <span className="min-w-0 truncate font-medium">{cat}</span>
-                        <span className="shrink-0 tabular-nums">{fmt(cents, hidden)}</span>
-                      </div>
-                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--surface-alt)]" aria-hidden>
-                        <div className="h-full rounded-full bg-[var(--expense)]" style={{ width: `${Math.max(pct, 3)}%`, opacity: hidden ? 0.3 : 0.85 }} />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
         </>
       }
       main={
