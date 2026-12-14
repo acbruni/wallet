@@ -501,6 +501,7 @@ function AccountPage({
   const [value, setValue] = useState(account ? centsToInput(account.initialBalanceCents) : "");
   const [msg, setMsg] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [fresh, setFresh] = useState(true);
   const save = (e: FormEvent) => {
     e.preventDefault();
     const c = value.trim() === "" ? 0 : parseAmountToCents(value, true);
@@ -529,13 +530,15 @@ function AccountPage({
           id="saldo-iniziale-conto"
           inputMode="decimal"
           value={value}
+          onFocus={(e) => { setFresh(true); e.currentTarget.select(); }}
           onChange={(e) => {
+            setFresh(false);
             setValue(e.target.value);
             setMsg("");
           }}
           placeholder="0,00"
-          className="font-display min-w-0 max-w-full bg-transparent text-center text-[44px] font-bold outline-none"
-          style={{ width: `${Math.max(4, value.length) + 0.5}ch` }}
+          className="font-display min-w-0 max-w-full bg-transparent text-center text-[44px] font-bold outline-none placeholder:opacity-35"
+          style={{ opacity: fresh && value ? 0.35 : 1, width: `${Math.max(4, value.length) + 0.5}ch` }}
         />
         <span className="font-display text-[32px] font-bold">€</span>
       </div>
@@ -579,6 +582,7 @@ function AccountPage({
 
 function AmountPage({ label, cents, onSave }: { label: string; cents: number; onSave: (c: number) => void }) {
   const [value, setValue] = useState(centsToInput(cents));
+  const [fresh, setFresh] = useState(true);
   const [msg, setMsg] = useState("");
   const save = (e: FormEvent) => {
     e.preventDefault();
@@ -594,9 +598,11 @@ function AmountPage({ label, cents, onSave }: { label: string; cents: number; on
           id="importo-iniziale"
           inputMode="decimal"
           value={value}
-          onChange={(e) => { setValue(e.target.value); setMsg(""); }}
-          className="font-display min-w-0 max-w-full bg-transparent text-center text-[44px] font-bold outline-none"
-          style={{ width: `${Math.max(4, value.length) + 0.5}ch` }}
+          onFocus={(e) => { setFresh(true); e.currentTarget.select(); }}
+          onChange={(e) => { setFresh(false); setValue(e.target.value); setMsg(""); }}
+          placeholder="0,00"
+          className="font-display min-w-0 max-w-full bg-transparent text-center text-[44px] font-bold outline-none placeholder:opacity-35"
+          style={{ opacity: fresh && value ? 0.35 : 1, width: `${Math.max(4, value.length) + 0.5}ch` }}
         />
         <span className="font-display text-[32px] font-bold">€</span>
       </div>

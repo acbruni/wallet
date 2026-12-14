@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { shiftDay } from "./finance";
 import { todayLocal, type MoneyKind } from "./ledger";
@@ -58,6 +58,7 @@ export function FormHeader({
 
 export function AmountInput({ value, onChange, color }: { value: string; onChange: (v: string) => void; color: string }) {
   const ref = useRef<HTMLInputElement>(null);
+  const [fresh, setFresh] = useState(true);
   useEffect(() => {
     if (!isTouch()) ref.current?.focus();
   }, []);
@@ -74,9 +75,10 @@ export function AmountInput({ value, onChange, color }: { value: string; onChang
           autoComplete="off"
           placeholder="0,00"
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onFocus={(e) => { setFresh(true); e.currentTarget.select(); }}
+          onChange={(e) => { setFresh(false); onChange(e.target.value); }}
           className="font-display min-w-0 max-w-full bg-transparent text-right text-[44px] font-semibold leading-tight outline-none placeholder:opacity-35"
-          style={{ color, width: `${Math.max(4, value.length) + 0.4}ch` }}
+          style={{ color, opacity: fresh && value ? 0.35 : 1, width: `${Math.max(4, value.length) + 0.4}ch` }}
         />
         <span className="font-display text-[32px] font-semibold">€</span>
       </div>
