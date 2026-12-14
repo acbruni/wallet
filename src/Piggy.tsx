@@ -33,6 +33,7 @@ function GoalSheet({ goal, onSave, onDelete, onClose }: { goal: Goal | null; onS
   const [name, setName] = useState(goal?.name ?? "");
   const [target, setTarget] = useState(goal ? centsToInput(goal.targetCents) : "");
   const [saved, setSaved] = useState(goal ? centsToInput(goal.savedCents) : "");
+  const [freshSaved, setFreshSaved] = useState(true);
   const t = parseAmountToCents(target);
   const s = saved.trim() ? parseAmountToCents(saved) : 0;
   const ok = name.trim().length > 0 && t !== null && s !== null;
@@ -55,8 +56,10 @@ function GoalSheet({ goal, onSave, onDelete, onClose }: { goal: Goal | null; onS
               inputMode="decimal"
               placeholder="0,00"
               value={saved}
-              onChange={(e) => setSaved(e.target.value)}
+              onFocus={(e) => { setFreshSaved(true); e.currentTarget.select(); }}
+              onChange={(e) => { setFreshSaved(false); setSaved(e.target.value); }}
               className="min-w-0 flex-1 bg-transparent text-right text-base tabular-nums outline-none placeholder:text-[var(--hint)]"
+              style={{ opacity: freshSaved && saved ? 0.35 : 1 }}
             />
           </label>
         </div>
