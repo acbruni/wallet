@@ -25,7 +25,29 @@ export function loadConfig(): SyncConfig | null {
   }
 }
 
+const EXPIRY_KEY = "ees.tokenExpiry";
+
+export function tokenExpiry(): number | null {
+  try {
+    const v = Number(localStorage.getItem(EXPIRY_KEY));
+    return v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function noteExpiry(res: Response) {
+  const raw = res.headers.get("github-authentication-token-expiration");
+  if (!raw) return;
+  const at = Date.parse(raw.trim().replace(" ", "T").replace(/ ?([+-]\d\d)(\d\d)$/, "$1:$2").replace(/ ?UTC$/, "Z"));
+  if (Number.isNaN(at)) return;
+  try { localStorage.setItem(EXPIRY_KEY, String(at)); } catch {}
+}
+
 export function saveConfig(c: SyncConfig | null) {
+  if (loadConfig()?.token !== c?.token) {
+    try { localStorage.removeItem(EXPIRY_KEY); } catch {}
+  }
   try {
     if (c) localStorage.setItem(CONFIG_KEY, JSON.stringify(c));
     else localStorage.removeItem(CONFIG_KEY);
@@ -119,6 +141,7 @@ export async function resolveRepo(c: SyncConfig): Promise<SyncConfig> {
 export async function readRemote(c: SyncConfig): Promise<RemoteFile> {
   const url = `${API}/repos/${c.owner}/${c.repo}/contents/${encodePath(c.path)}?ref=${encodeURIComponent(c.branch)}`;
   const res = await fetch(url, { headers: headers(c), cache: "no-store" });
+  noteExpiry(res);
   if (res.status === 404) {
     const repoRes = await fetch(`${API}/repos/${c.owner}/${c.repo}`, { headers: headers(c), cache: "no-store" });
     if (!repoRes.ok) throw new SyncError(explain(repoRes.status), repoRes.status);

@@ -1088,7 +1088,7 @@ function SyncSection({
       ))}
       <form onSubmit={connect} className="card mt-4 grid gap-2 p-5 sm:grid-cols-2">
         <p className="mb-1 text-[13px] leading-snug text-[var(--dim)] sm:col-span-2">
-          Il token scade dopo un anno: quando succede, ripeti i passaggi della sezione Il token e incolla qui quello nuovo.
+          Il token scade dopo un anno: quando succede Wallet te lo segnala con un avviso. Ripeti allora i passaggi della sezione Il token e incolla qui quello nuovo.
         </p>
         <input className="field sm:col-span-2" placeholder="Utente GitHub" autoCapitalize="none" autoCorrect="off" value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Utente GitHub" />
         <input className="field sm:col-span-2" type="password" placeholder="Token (github_pat_…)" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} aria-label="Token GitHub" />

@@ -8,6 +8,7 @@ import { haptic, standalone } from "./platform";
 import { PiggyView } from "./Piggy";
 import { PullToRefresh } from "./PullToRefresh";
 import { SETTINGS_TITLE, SettingsView, type SettingsPage } from "./Settings";
+import { TokenAlert } from "./TokenAlert";
 import { TxForm, type TxDraft } from "./TxForm";
 import { fmtSigned, Sheet } from "./ui";
 import { useLedger, type SyncStatus } from "./useLedger";
@@ -396,6 +397,8 @@ export function App() {
       </main>
 
       {standalone && <PullToRefresh onSync={config ? syncNow : undefined} />}
+
+      <TokenAlert status={status} active={!!config && !welcome && !modal && !(tab === "impostazioni" && sub === "github")} onRenew={() => go("impostazioni/github")} />
 
       {welcome && (
         <Sheet title="Benvenuto in Wallet" onClose={() => closeWelcome(false)}>

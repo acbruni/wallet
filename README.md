@@ -88,5 +88,5 @@ La pubblicazione su GitHub Pages avviene automaticamente a ogni push sul branch 
 ## Manutenzione
 
 - **Dipendenze:** Dependabot verifica il primo giorno di ogni mese la presenza di aggiornamenti per le librerie e per le GitHub Actions e, se necessario, apre una pull request. In caso di errori di compilazione la pubblicazione si interrompe e il sito resta alla versione precedente.
-- **Token:** il token di sincronizzazione scade dopo un anno e va rigenerato seguendo i passaggi della pagina **Account GitHub**; nel frattempo i dati restano disponibili sul dispositivo.
+- **Token:** il token di sincronizzazione ha una scadenza (un anno, se creato dal collegamento dell'applicazione). Alla scadenza, e quando possibile nei quattordici giorni precedenti, un avviso invita a rigenerarlo seguendo i passaggi della pagina **Account GitHub**; nel frattempo i dati restano disponibili sul dispositivo.
 - **Compatibilità dei dati:** il file dei dati riporta un numero di versione; le versioni precedenti vengono lette e convertite automaticamente.

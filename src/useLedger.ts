@@ -18,7 +18,7 @@ export type SyncStatus =
   | { state: "syncing" }
   | { state: "synced"; at: number }
   | { state: "offline" }
-  | { state: "error"; message: string };
+  | { state: "error"; message: string; code?: number };
 
 function loadLocal(): Ledger {
   try {
@@ -120,7 +120,7 @@ export function useLedger() {
       }
       throw new SyncError("Troppi salvataggi in contemporanea, riprovo tra poco", 409);
     } catch (e) {
-      if (e instanceof SyncError) setStatus({ state: "error", message: e.message });
+      if (e instanceof SyncError) setStatus({ state: "error", message: e.message, code: e.status });
       else if (!navigator.onLine || e instanceof TypeError) setStatus({ state: "offline" });
       else setStatus({ state: "error", message: e instanceof Error ? e.message : "Errore sconosciuto" });
       return false;
