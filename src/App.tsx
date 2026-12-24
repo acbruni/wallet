@@ -395,7 +395,7 @@ export function App() {
         </div>
       </main>
 
-      {standalone && <PullToRefresh />}
+      {standalone && <PullToRefresh onSync={config ? syncNow : undefined} />}
 
       {welcome && (
         <Sheet title="Benvenuto in Wallet" onClose={() => closeWelcome(false)}>

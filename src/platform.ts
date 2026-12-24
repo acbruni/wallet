@@ -35,6 +35,7 @@ function applyIcons() {
 
 export function applyPlatform() {
   applyIcons();
+  watchKeyboard();
   if (!standalone && typeof matchMedia !== "undefined") matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyIcons);
   document.documentElement.dataset.platform = platform;
   document.documentElement.dataset.display = standalone ? "app" : "browser";
@@ -51,4 +52,32 @@ export function haptic(ms = 8) {
       navigator.vibrate(ms);
     } catch {}
   }
+}
+
+export function nudgeLayout() {
+  const root = document.documentElement;
+  requestAnimationFrame(() => {
+    const y = window.scrollY;
+    root.style.minHeight = "calc(100% + 1px)";
+    window.scrollTo(0, y > 0 ? y - 1 : 1);
+    requestAnimationFrame(() => {
+      root.style.minHeight = "";
+      window.scrollTo(0, y);
+    });
+  });
+}
+
+export function watchKeyboard() {
+  if (platform !== "ios" || !standalone) return;
+  let timer = 0;
+  const settle = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      const el = document.activeElement;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) return;
+      nudgeLayout();
+    }, 250);
+  };
+  document.addEventListener("focusout", settle);
+  window.visualViewport?.addEventListener("resize", settle);
 }

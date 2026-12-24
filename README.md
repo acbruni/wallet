@@ -24,6 +24,7 @@ Il menu comprende tre sezioni e le impostazioni. Su telefono è collocato in bas
 ### Salvadanaio
 
 - **Obiettivi** di acquisto, ciascuno con la cifra da raggiungere, quanto è già stato accantonato, quanto manca e la percentuale raggiunta
+- **Link facoltativo** al prodotto, che si apre in una nuova scheda dall'icona accanto al nome
 
 ### Impostazioni
 
@@ -32,7 +33,7 @@ Le impostazioni sono organizzate come un elenco di voci, ciascuna con una propri
 - ricerca tra tutti i movimenti
 - account GitHub e sincronizzazione manuale
 - saldo iniziale dei conti e dei contanti, con possibilità di aggiungere, rinominare o eliminare un conto
-- esportazione in CSV, backup completo e importazione
+- esportazione in CSV, backup completo e importazione; dai file CSV vengono saltati i movimenti già presenti, così da evitare duplicati
 - cancellazione completa dei dati, locali o sincronizzati
 - guida all'uso, informativa sulla privacy e collegamento al codice sorgente
 
@@ -45,7 +46,7 @@ Al primo avvio è possibile scegliere dove conservare i propri movimenti:
 - **Solo sul dispositivo.** Non è richiesto alcun account; i dati possono essere esportati in qualsiasi momento.
 - **In un repository privato GitHub.** I dati vengono sincronizzati tra tutti i dispositivi e ogni modifica è registrata nella cronologia del repository.
 
-In entrambi i casi i dati non transitano da server di terze parti e non vengono raccolti, analizzati o condivisi. Anche i conti aggiuntivi e gli obiettivi stanno nello stesso posto degli altri dati e vengono cancellati con **Cancella tutto**. Il token di accesso a GitHub è conservato esclusivamente sul dispositivo. Anche i caratteri tipografici sono inclusi nell'applicazione: il sito non effettua richieste a servizi esterni, a parte GitHub quando la sincronizzazione è attiva.
+In entrambi i casi i dati non transitano da server di terze parti e non vengono raccolti, analizzati o condivisi. Anche i conti aggiuntivi e gli obiettivi stanno nello stesso posto degli altri dati e vengono cancellati con **Cancella tutto**. Il token di accesso a GitHub è conservato esclusivamente sul dispositivo. Anche i caratteri tipografici sono inclusi nell'applicazione: il sito non effettua richieste a servizi esterni, a parte GitHub quando la sincronizzazione è attiva. I link associati agli obiettivi non vengono visitati automaticamente: il sito indicato è aperto soltanto su richiesta, toccando l'apposita icona.
 
 In fondo alle Impostazioni, **Cancella tutto** elimina movimenti, abbonamenti, conti, saldi iniziali e obiettivi. Se la sincronizzazione è attiva, svuota anche il file nella repository privata, e la cancellazione si estende così a tutti i dispositivi collegati; al termine GitHub viene scollegato e il token rimosso. La cronologia della repository conserva però le versioni precedenti del file: per eliminarle del tutto occorre cancellare la repository da GitHub e revocare il token.
 
@@ -71,7 +72,7 @@ La sincronizzazione avviene all'apertura dell'app, al ritorno sull'app e periodi
 
 L'icona installata corrisponde al tema attivo al momento dell'aggiunta: nera con il tema scuro, chiara con il tema chiaro. I sistemi operativi non consentono alle applicazioni web di cambiare icona automaticamente al variare del tema.
 
-L'interfaccia si adatta al sistema operativo: su iPhone, iPad e Mac adotta lo stile Apple, con superfici traslucide e una barra di navigazione flottante in basso, a forma di capsula e con le sole icone; su Android segue Material 3, con indicatori di navigazione, pannelli dal basso, supporto al tasto Indietro e scorciatoie sull'icona dell'app. Sul computer le sezioni sono raggiungibili anche dalla tastiera. Nell'applicazione installata sulla schermata Home, trascinando verso il basso dall'inizio di una pagina, l'applicazione scarica l'ultima versione pubblicata, si ricarica e sincronizza i dati.
+L'interfaccia si adatta al sistema operativo: su iPhone, iPad e Mac adotta lo stile Apple, con superfici traslucide e una barra di navigazione flottante in basso, a forma di capsula e con le sole icone; su Android segue Material 3, con indicatori di navigazione, pannelli dal basso, supporto al tasto Indietro e scorciatoie sull'icona dell'app. Sul computer le sezioni sono raggiungibili anche dalla tastiera. Nell'applicazione installata sulla schermata Home, trascinando verso il basso dall'inizio di una pagina, l'applicazione sincronizza i dati e verifica la presenza di una nuova versione: se disponibile la scarica e si ricarica, altrimenti segnala che è già aggiornata.
 
 ## Sviluppo
 

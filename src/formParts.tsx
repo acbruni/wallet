@@ -56,6 +56,21 @@ export function FormHeader({
   );
 }
 
+export function selectAll(el: HTMLInputElement) {
+  el.select();
+  window.setTimeout(() => {
+    try { el.setSelectionRange(0, el.value.length); } catch {}
+  }, 0);
+}
+
+export function overwrite(prev: string, next: string, fresh: boolean): string {
+  if (!fresh || !prev || next === "") return next;
+  if (next.length < prev.length && prev.startsWith(next)) return "";
+  if (next.startsWith(prev)) return next.slice(prev.length);
+  if (next.endsWith(prev)) return next.slice(0, next.length - prev.length);
+  return next;
+}
+
 export function AmountInput({ value, onChange, color }: { value: string; onChange: (v: string) => void; color: string }) {
   const ref = useRef<HTMLInputElement>(null);
   const [fresh, setFresh] = useState(true);
@@ -75,8 +90,8 @@ export function AmountInput({ value, onChange, color }: { value: string; onChang
           autoComplete="off"
           placeholder="0,00"
           value={value}
-          onFocus={(e) => { setFresh(true); e.currentTarget.select(); }}
-          onChange={(e) => { setFresh(false); onChange(e.target.value); }}
+          onFocus={(e) => { setFresh(true); selectAll(e.currentTarget); }}
+          onChange={(e) => { setFresh(false); onChange(overwrite(value, e.target.value, fresh)); }}
           className="font-display min-w-0 max-w-full bg-transparent text-right text-[44px] font-semibold leading-tight outline-none placeholder:opacity-35"
           style={{ color, opacity: fresh && value ? 0.35 : 1, width: `${Math.max(4, value.length) + 0.4}ch` }}
         />

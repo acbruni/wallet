@@ -46,6 +46,7 @@ import {
   SyncError,
   type SyncConfig,
 } from "./github";
+import { overwrite, selectAll } from "./formParts";
 import { accountIdOf, accountOf, activeBankAccounts, bankIdOf, mergeLedgers, parseCsv, parseLedger, serializeLedger, uid, type BankAccount, type Ledger, type Tx } from "./ledger";
 import type { SyncStatus } from "./useLedger";
 import { QrScanner } from "./QrScanner";
@@ -263,8 +264,19 @@ export function SettingsView({
       } else {
         const txs = parseCsv(text);
         if (txs.length === 0) throw new Error("nessun movimento trovato");
-        update((l) => ({ ...l, transactions: [...l.transactions, ...txs] }));
-        setMsg(`Importati ${txs.length} movimenti.`);
+        const key = (t: Tx) => [t.date, t.kind, accountOf(t), t.amountCents, t.category.trim().toLowerCase(), t.note.trim().toLowerCase()].join("|");
+        const present = new Map<string, number>();
+        for (const t of ledger.transactions) if (!t.deleted) present.set(key(t), (present.get(key(t)) ?? 0) + 1);
+        const fresh = txs.filter((t) => {
+          const n = present.get(key(t)) ?? 0;
+          if (n > 0) present.set(key(t), n - 1);
+          return n === 0;
+        });
+        const skipped = txs.length - fresh.length;
+        if (fresh.length > 0) update((l) => ({ ...l, transactions: [...l.transactions, ...fresh] }));
+        const added = fresh.length === 1 ? "Importato 1 movimento" : `Importati ${fresh.length} movimenti`;
+        if (fresh.length === 0) setMsg("Nessun movimento nuovo: erano già tutti presenti.");
+        else setMsg(skipped === 0 ? `${added}.` : `${added}, ${skipped === 1 ? "1 era già presente ed è stato saltato" : `${skipped} erano già presenti e sono stati saltati`}.`);
       }
     } catch (e) {
       setMsg(`Importazione non riuscita: ${e instanceof Error ? e.message : "file non valido"}.`);
@@ -530,10 +542,10 @@ function AccountPage({
           id="saldo-iniziale-conto"
           inputMode="decimal"
           value={value}
-          onFocus={(e) => { setFresh(true); e.currentTarget.select(); }}
+          onFocus={(e) => { setFresh(true); selectAll(e.currentTarget); }}
           onChange={(e) => {
             setFresh(false);
-            setValue(e.target.value);
+            setValue(overwrite(value, e.target.value, fresh));
             setMsg("");
           }}
           placeholder="0,00"
@@ -598,8 +610,8 @@ function AmountPage({ label, cents, onSave }: { label: string; cents: number; on
           id="importo-iniziale"
           inputMode="decimal"
           value={value}
-          onFocus={(e) => { setFresh(true); e.currentTarget.select(); }}
-          onChange={(e) => { setFresh(false); setValue(e.target.value); setMsg(""); }}
+          onFocus={(e) => { setFresh(true); selectAll(e.currentTarget); }}
+          onChange={(e) => { setFresh(false); setValue(overwrite(value, e.target.value, fresh)); setMsg(""); }}
           placeholder="0,00"
           className="font-display min-w-0 max-w-full bg-transparent text-center text-[44px] font-bold outline-none placeholder:opacity-35"
           style={{ opacity: fresh && value ? 0.35 : 1, width: `${Math.max(4, value.length) + 0.5}ch` }}
@@ -619,6 +631,7 @@ const PRIVACY: [ReactNode, string, string][] = [
   [<KeyRound size={17} />, "Il tuo token", "Il token di GitHub resta salvato solo su questo dispositivo e può accedere unicamente alla repository dei dati che hai scelto. Puoi revocarlo in qualsiasi momento dalle impostazioni di GitHub."],
   [<QrCode size={17} />, "Il codice QR", "Il codice QR e il link per collegare un altro dispositivo contengono il tuo token di GitHub: chi li ha può collegarsi alla repository dei tuoi dati. Trattali come una password: non mostrarli, fotografarli o inviarli ad altri, e se usi il link mandalo solo a te stesso. Se sospetti che qualcuno li abbia visti, revoca il token dalle impostazioni di GitHub e creane uno nuovo."],
   [<ScanLine size={17} />, "La fotocamera", "Wallet usa la fotocamera solo quando premi Inquadra il codice QR, e solo per leggere quel codice. Le immagini non vengono salvate né inviate da nessuna parte e la fotocamera si spegne appena il codice è letto o chiudi la finestra."],
+  [<ExternalLink size={17} />, "Link degli obiettivi", "Il link di un obiettivo è salvato insieme agli altri dati. Wallet non lo visita da solo: il negozio viene aperto, in una nuova scheda, solo quando tocchi l'icona accanto al nome, e da quel momento vale l'informativa sulla privacy di quel sito."],
   [<EyeOff size={17} />, "Nessun tracciamento", "Niente pubblicità, statistiche o cookie di profilazione. Wallet non raccoglie, non vende e non condivide alcuna informazione."],
   [<Globe size={17} />, "Ospitata su GitHub Pages", "Come per qualsiasi sito, GitHub può registrare dati tecnici di accesso, come l'indirizzo IP, secondo la propria informativa sulla privacy."],
   [<Trash2 size={17} />, "Cancellare tutto", "In fondo alle Impostazioni, Cancella tutto elimina movimenti, abbonamenti, conti, saldi iniziali e obiettivi. Se GitHub è collegato, svuota anche il file nella repository privata, quindi la cancellazione vale per tutti i dispositivi collegati; al termine GitHub viene scollegato e il token rimosso. La cronologia della repository su GitHub conserva però le versioni precedenti del file: per eliminarle del tutto cancella la repository da GitHub e revoca il token."],
@@ -731,7 +744,7 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
         icon: <Target size={17} />,
         title: "Obiettivi",
         text: "Per ogni cosa che vuoi comprare vedi quanto hai messo da parte, quanto manca e a che punto sei. Quando arrivi alla cifra compare Raggiunto.",
-        steps: ["Tocca + accanto a Obiettivi.", "Scrivi la cifra da raggiungere, cosa vuoi comprare e quanto hai già messo da parte.", "Per aggiornarlo o eliminarlo, tocca l'obiettivo."],
+        steps: ["Tocca + accanto a Obiettivi.", "Scrivi la cifra da raggiungere, cosa vuoi comprare e quanto hai già messo da parte.", "Se vuoi, incolla in Link l'indirizzo del prodotto: accanto al nome compare un'icona che lo apre.", "Per aggiornarlo o eliminarlo, tocca l'obiettivo."],
       },
     ],
   },
@@ -767,7 +780,7 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <Download size={17} />,
         title: "Backup ed esportazione",
-        text: "Da Impostazioni › Dati puoi esportare i movimenti in CSV (per Excel o Numbers), salvare un backup completo e reimportarlo quando vuoi. L'importazione aggiunge i movimenti a quelli già presenti.",
+        text: "Da Impostazioni › Dati puoi esportare i movimenti in CSV (per Excel o Numbers), salvare un backup completo e reimportarlo quando vuoi. L'importazione aggiunge i movimenti a quelli già presenti; da un file CSV salta quelli già registrati con la stessa data, lo stesso importo, la stessa categoria e la stessa nota, così reimportare lo stesso file non crea doppioni.",
       },
       {
         icon: <Trash2 size={17} />,
@@ -778,7 +791,7 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <RefreshCw size={17} />,
         title: "Aggiornare l'app",
-        text: "Nell'app aggiunta alla schermata Home, dall'inizio di una pagina trascina verso il basso: Wallet scarica l'ultima versione pubblicata, si ricarica e sincronizza i dati. Nel browser fa lo stesso il gesto per ricaricare la pagina.",
+        text: "Nell'app aggiunta alla schermata Home, dall'inizio di una pagina trascina verso il basso: Wallet sincronizza i dati e controlla se è uscita una nuova versione. Se c'è, la scarica e si ricarica; altrimenti mostra Già aggiornato. Nel browser fa lo stesso il gesto per ricaricare la pagina.",
       },
       {
         icon: <EyeOff size={17} />,

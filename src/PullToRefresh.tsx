@@ -1,27 +1,49 @@
 import { useEffect, useRef, useState } from "react";
-import { CloudOff, LoaderCircle, RefreshCw } from "lucide-react";
-import { haptic } from "./platform";
+import { Check, CloudOff, LoaderCircle, RefreshCw } from "lucide-react";
+import { haptic, nudgeLayout } from "./platform";
 
-type Phase = "idle" | "updating" | "offline";
+type Phase = "idle" | "updating" | "offline" | "latest";
 
 const TRIGGER = 64;
 const MAX = 110;
 const EASE = "transform 0.4s cubic-bezier(0.3, 1.2, 0.5, 1), opacity 0.25s";
 
-async function reloadLatest() {
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function hasNewVersion(): Promise<boolean> {
+  let fresh = false;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (reg) await Promise.race([reg.update(), new Promise((r) => setTimeout(r, 3000))]);
+    if (reg) {
+      await Promise.race([reg.update(), wait(3000)]);
+      fresh = !!(reg.installing || reg.waiting);
+    }
   } catch {}
-  location.reload();
+  if (fresh) return true;
+  try {
+    const res = await Promise.race([fetch("./", { cache: "no-store" }), wait(4000).then(() => null)]);
+    if (!res || !res.ok) return false;
+    const html = await res.text();
+    const next = html.match(/assets\/index-[\w-]+\.js/)?.[0];
+    const current = document.querySelector<HTMLScriptElement>("script[type=module][src*='assets/index-']")?.src.match(/assets\/index-[\w-]+\.js/)?.[0];
+    return !!next && !!current && next !== current;
+  } catch {
+    return false;
+  }
 }
 
-export function PullToRefresh() {
+
+export function PullToRefresh({ onSync }: { onSync?: () => Promise<unknown> }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const wrap = useRef<HTMLDivElement>(null);
+  const syncRef = useRef(onSync);
+  syncRef.current = onSync;
   const icon = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
+    nudgeLayout();
+    const onShow = () => nudgeLayout();
+    window.addEventListener("pageshow", onShow);
     const main = document.querySelector("main");
     const root = document.documentElement;
     let startY: number | null = null;
@@ -103,7 +125,26 @@ export function PullToRefresh() {
       }
       paint(TRIGGER, true);
       setPhase("updating");
-      void reloadLatest();
+      void (async () => {
+        const [fresh] = await Promise.all([hasNewVersion(), syncRef.current?.().catch(() => {}), wait(700)]);
+        if (fresh) {
+          paint(0, false);
+          settle();
+          location.reload();
+          return;
+        }
+        setPhase("latest");
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          paint(0, true);
+          setPhase("idle");
+          busy = false;
+          window.setTimeout(() => {
+            settle();
+            nudgeLayout();
+          }, 400);
+        }, 900);
+      })();
     };
 
     window.addEventListener("touchstart", onStart, { passive: true });
@@ -113,6 +154,7 @@ export function PullToRefresh() {
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
+      window.removeEventListener("pageshow", onShow);
       window.removeEventListener("touchstart", onStart);
       window.removeEventListener("touchmove", onMove);
       window.removeEventListener("touchend", onEnd);
@@ -120,13 +162,14 @@ export function PullToRefresh() {
     };
   }, []);
 
-  const label = phase === "updating" ? "Aggiorno Wallet…" : phase === "offline" ? "Sei offline" : "";
+  const label = phase === "updating" ? "Aggiorno Wallet…" : phase === "offline" ? "Sei offline" : phase === "latest" ? "Già aggiornato" : "";
 
   return (
     <div ref={wrap} aria-live="polite" className="pull-sync pointer-events-none fixed left-1/2 top-0 z-40 flex items-center gap-2" style={{ opacity: 0 }}>
       <span className="pull-sync-bubble flex h-10 w-10 items-center justify-center rounded-full">
         {phase === "updating" ? <LoaderCircle size={20} aria-hidden className="animate-spin text-[var(--accent)]" />
         : phase === "offline" ? <CloudOff size={19} aria-hidden className="text-[var(--dim)]" />
+        : phase === "latest" ? <Check size={19} aria-hidden className="text-[var(--accent)]" />
         : <span ref={icon} className="flex"><RefreshCw size={19} aria-hidden /></span>}
       </span>
       {label && <span className="pull-sync-bubble whitespace-nowrap rounded-full px-3 py-2 text-[13px] font-medium">{label}</span>}

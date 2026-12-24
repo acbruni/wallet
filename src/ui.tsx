@@ -2,7 +2,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { isAndroid } from "./platform";
 
-const money = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" });
+const euro = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" });
+const money = { format: (v: number) => euro.format(v).replace(/^(\D*\d)(\d{3}),/, "$1.$2,") };
 const HIDDEN = "••••";
 
 export function fmt(cents: number, hidden: boolean) {
@@ -16,6 +17,7 @@ export function fmtSigned(cents: number, hidden: boolean) {
 export function parseAmountToCents(raw: string, allowNegative = false): number | null {
   let cleaned = raw.replace(/[\s€]/g, "");
   if (cleaned.includes(",")) cleaned = cleaned.replace(/\./g, "").replace(",", ".");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(cleaned)) cleaned = cleaned.replace(/\./g, "");
   const pattern = allowNegative ? /^-?\d+(\.\d{1,2})?$/ : /^\d+(\.\d{1,2})?$/;
   if (!pattern.test(cleaned)) return null;
   const cents = Math.round(Number(cleaned) * 100);
@@ -75,10 +77,14 @@ export function Sheet({
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
     window.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
+    const y = window.scrollY;
     document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", onKey);
+      const el = document.activeElement as HTMLElement | null;
+      if (el && panel.current?.contains(el)) el.blur();
       document.body.style.overflow = prev;
+      requestAnimationFrame(() => window.scrollTo(0, y));
     };
   }, []);
   return (

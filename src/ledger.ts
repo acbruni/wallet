@@ -50,6 +50,7 @@ export type Goal = {
   name: string;
   targetCents: number;
   savedCents: number;
+  url?: string;
   createdAt: number;
   updatedAt: number;
   deleted?: boolean;
@@ -256,7 +257,8 @@ function isGoal(g: unknown): g is Goal {
   return (
     !!x && typeof x.id === "string" && typeof x.name === "string" &&
     Number.isInteger(x.targetCents) && Number.isInteger(x.savedCents) &&
-    typeof x.createdAt === "number" && typeof x.updatedAt === "number"
+    typeof x.createdAt === "number" && typeof x.updatedAt === "number" &&
+    (x.url === undefined || typeof x.url === "string")
   );
 }
 
