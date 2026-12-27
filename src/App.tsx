@@ -1,29 +1,34 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { ChevronLeft, Cloud, CloudOff, LoaderCircle, TriangleAlert } from "lucide-react";
 import { RuleForm, TransferForm, type RuleDraft, type TransferDraft } from "./Forms";
-import { Doodle, NavIcon } from "./Doodle";
+import { NavIcon } from "./Doodle";
 import { liveTx } from "./finance";
+import type { SyncConfig } from "./github";
 import { HistoryPage, type RowActions } from "./History";
-import { accountIdOf, accountOf, activeBankAccounts, bankIdOf, dayInMonth, todayLocal, uid, type Account, type MoneyKind, type Rule, type Tx } from "./ledger";
+import { accountIdOf, accountOf, activeBankAccounts, bankIdOf, dayInMonth, liveTrips, todayLocal, uid, type Account, type MoneyKind, type Rule, type Trip, type Tx } from "./ledger";
+import { TripPage, TripSheet, TripsView, usedTripCategories } from "./Trips";
 import { applyIcons, haptic, standalone } from "./platform";
-import { adoptPrefs } from "./palette";
+import { adoptPrefs, loadPalette, loadTheme, markPrefs } from "./palette";
 import { PiggyView } from "./Piggy";
 import { PullToRefresh } from "./PullToRefresh";
 import { SETTINGS_TITLE, SettingsView, type SettingsPage } from "./Settings";
+import { Setup, type SetupDraft, type StartBalances } from "./Setup";
 import { TokenAlert } from "./TokenAlert";
 import { Tour } from "./Tour";
 import { TxForm, type TxDraft } from "./TxForm";
-import { Sheet } from "./ui";
+import { ConfirmSheet } from "./ui";
 import { useLedger, type SyncStatus } from "./useLedger";
 import { AccountView, CashView, TABS, type Tab, type ViewProps } from "./Views";
 
 type Section = Tab | "impostazioni";
-type Route = { tab: Section; sub: SettingsPage; history?: string; year?: string };
+type Route = { tab: Section; sub: SettingsPage; history?: string; year?: string; trip?: string };
 
 const PAGE_TITLE: Record<Section, string> = {
   conto: "Conto",
   contanti: "Contanti",
   salvadanaio: "Salvadanaio",
+  viaggi: "Viaggi",
   impostazioni: "Impostazioni",
 };
 
@@ -35,6 +40,7 @@ const readRoute = (): Route => {
   }
   const t = TABS.find((x) => x.id === head)?.id ?? "conto";
   if (t === "contanti" && sub === "storico") return { tab: t, sub: null, history: "contanti", year: /^\d{4}$/.test(arg) ? arg : undefined };
+  if (t === "viaggi" && sub) return { tab: t, sub: null, trip: sub };
   if (t === "conto" && sub === "storico") return { tab: t, sub: null, history: arg || "conto-1", year: /^\d{4}$/.test(extra) ? extra : undefined };
   return { tab: t, sub: null };
 };
@@ -54,12 +60,13 @@ function syncInfo(status: SyncStatus) {
 }
 
 type Modal =
-  | { type: "tx"; editing: Tx | null; kind: MoneyKind; account: Account; accountId?: string }
+  | { type: "tx"; editing: Tx | null; kind: MoneyKind; account: Account; accountId?: string; tripId?: string }
   | { type: "rule"; editing: Rule | null; accountId?: string }
   | { type: "transfer"; editing: Tx }
+  | { type: "trip"; editing: Trip | null }
   | null;
 
-export function App() {
+export function App({ link }: { link: SyncConfig | null }) {
   const { ledger, update, config, setConfig, status, syncNow, deleteAll, monthKey } = useLedger();
   const prefsAt = ledger.prefs?.updatedAt ?? 0;
   useEffect(() => {
@@ -70,22 +77,33 @@ export function App() {
   }, [prefsAt]);
   const [route, setRoute] = useState<Route>(readRoute);
   const { tab, sub, history: historyScope, year: historyYear } = route;
+  const trip = route.trip ? liveTrips(ledger).find((t) => t.id === route.trip) : undefined;
   const [hidden, setHidden] = useState(true);
   const [modal, setModal] = useState<Modal>(null);
+  const [askLink, setAskLink] = useState(() => (link && !(config && config.token === link.token && config.owner === link.owner && config.repo === link.repo && config.path === link.path) ? link : null));
+  const [askRule, setAskRule] = useState<Rule | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
-  const [tour, setTour] = useState(false);
+  const [tour, setTour] = useState<"primo" | "guida" | null>(null);
   const [welcome, setWelcome] = useState(() => {
     try {
-      return !config && ledger.transactions.length === 0 && !localStorage.getItem("ees.welcome");
+      return !localStorage.getItem("ees.avvio");
     } catch {
       return false;
     }
   });
 
+  const [connecting, setConnecting] = useState(false);
+  const [draft, setDraft] = useState<SetupDraft | null>(null);
+
   useEffect(() => {
     const onHash = () => setRoute(readRoute());
+    const onPop = () => flushSync(onHash);
     window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("popstate", onPop);
+    };
   }, []);
   const accounts = useMemo(() => activeBankAccounts(ledger), [ledger]);
   const pageTitle = tab === "conto" && accounts.length > 1 ? "Conti" : PAGE_TITLE[tab];
@@ -100,10 +118,44 @@ export function App() {
     window.scrollTo({ top: 0 });
   }, []);
 
-  const closeWelcome = (openSettings: boolean) => {
-    try { localStorage.setItem("ees.welcome", "1"); } catch {}
+  const closeWelcome = () => {
+    try { localStorage.setItem("ees.avvio", "1"); } catch {}
     setWelcome(false);
-    if (openSettings) go("impostazioni/github");
+    window.scrollTo({ top: 0 });
+  };
+  useEffect(() => {
+    if (!connecting) return;
+    if (config && status.state === "synced") {
+      setConnecting(false);
+      go("conto");
+    } else if (!(tab === "impostazioni" && sub === "github")) setConnecting(false);
+  }, [connecting, config, status.state, tab, sub, go]);
+  const finishSetup = (b: StartBalances) => {
+    const now = Date.now();
+    const changed = activeBankAccounts(ledger).some((a) => a.initialBalanceCents !== b.accounts[a.id]);
+    const cashChanged = ledger.initialCashCents !== b.cash;
+    if (b.lookChanged) markPrefs(now);
+    if (changed || cashChanged || b.lookChanged)
+      update((l) => {
+        const next = { ...l };
+        if (changed) {
+          next.accounts = activeBankAccounts(l).map((a) => {
+            const v = b.accounts[a.id];
+            return v === undefined || v === a.initialBalanceCents ? a : { ...a, initialBalanceCents: v, initialBalanceUpdatedAt: now, updatedAt: now };
+          });
+          next.initialBalanceCents = next.accounts[0]!.initialBalanceCents;
+          next.initialBalanceUpdatedAt = next.accounts[0]!.initialBalanceUpdatedAt;
+        }
+        if (cashChanged) {
+          next.initialCashCents = b.cash;
+          next.initialCashUpdatedAt = now;
+        }
+        if (b.lookChanged) next.prefs = { colore: loadPalette(), tema: loadTheme(), updatedAt: now };
+        return next;
+      });
+    closeWelcome();
+    go("conto");
+    setTour("primo");
   };
 
   const rows = useMemo(() => liveTx(ledger), [ledger]);
@@ -142,7 +194,7 @@ export function App() {
         window.setTimeout(() => document.querySelector<HTMLInputElement>('input[type="search"]')?.focus(), 80);
       }
       else if (k === "h") setHidden((v) => !v);
-      else if (["1", "2", "3"].includes(k)) go(TABS[Number(k) - 1]!.id);
+      else if (["1", "2", "3", "4"].includes(k)) go(TABS[Number(k) - 1]!.id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -161,7 +213,7 @@ export function App() {
         ...l,
         transactions: l.transactions.map((t) =>
           t.id === editing.id
-            ? { ...t, kind: d.kind, account: d.account, accountId: d.accountId, amountCents: d.amountCents, category: d.category, date: d.date, note: d.note, edited: t.ruleId ? true : undefined, updatedAt: now }
+            ? { ...t, kind: d.kind, account: d.account, accountId: d.accountId, amountCents: d.amountCents, category: d.category, date: d.date, note: d.note, tripId: d.tripId, tripCategory: d.tripCategory, tripNote: d.tripNote, edited: t.ruleId ? true : undefined, updatedAt: now }
             : t,
         ),
       }));
@@ -179,6 +231,7 @@ export function App() {
             category: d.category,
             date: d.date,
             note: d.note,
+            ...(d.tripId ? { tripId: d.tripId, tripCategory: d.tripCategory, tripNote: d.tripNote } : {}),
             ruleId: null,
             recurrenceMonth: null,
             updatedAt: now,
@@ -237,12 +290,46 @@ export function App() {
     done(d.date);
   };
 
+  const saveTrip = (t: Trip, editing: Trip | null) => {
+    const now = Date.now();
+    update((l) => ({
+      ...l,
+      trips: editing ? (l.trips ?? []).map((x) => (x.id === t.id ? t : x)) : [...(l.trips ?? []), t],
+      transactions: editing && editing.name !== t.name ? l.transactions.map((x) => (x.tripId === t.id && !x.deleted ? { ...x, note: t.name, updatedAt: now } : x)) : l.transactions,
+    }));
+    haptic(12);
+    (document.activeElement as HTMLElement | null)?.blur();
+    setModal(null);
+  };
+
+  const deleteTrip = (id: string, withTx = false) => {
+    const now = Date.now();
+    update((l) => ({
+      ...l,
+      trips: (l.trips ?? []).map((x) => (x.id === id ? { ...x, deleted: true, updatedAt: now } : x)),
+      transactions: l.transactions.map((x) => {
+        if (x.tripId !== id) return x;
+        if (withTx && !x.deleted) return { ...x, deleted: true, updatedAt: now };
+        const rest = { ...x, updatedAt: now };
+        delete rest.tripId;
+        delete rest.tripCategory;
+        delete rest.tripNote;
+        return rest;
+      }),
+    }));
+    haptic(12);
+    (document.activeElement as HTMLElement | null)?.blur();
+    setModal(null);
+    if (route.trip) window.setTimeout(() => go("viaggi"), 80);
+  };
+
   const deleteRule = (ruleId: string) => {
+    const today = todayLocal();
     const now = Date.now();
     update((l) => ({
       ...l,
       rules: l.rules.map((r) => (r.id === ruleId ? { ...r, active: false, deleted: true, updatedAt: now } : r)),
-      transactions: l.transactions.map((t) => (t.ruleId === ruleId && !t.deleted ? { ...t, deleted: true, updatedAt: now } : t)),
+      transactions: l.transactions.map((t) => (t.ruleId === ruleId && !t.deleted && t.date > today ? { ...t, deleted: true, updatedAt: now } : t)),
     }));
     haptic(12);
   };
@@ -252,14 +339,12 @@ export function App() {
       setModal(
         tx.kind === "trasferimento"
           ? { type: "transfer", editing: tx }
-          : { type: "tx", editing: tx, kind: tx.kind, account: accountOf(tx), accountId: accountIdOf(tx) },
+          : { type: "tx", editing: tx, kind: tx.kind, account: accountOf(tx), accountId: accountIdOf(tx), tripId: tx.tripId },
       ),
     onDelete: (tx) => {
       update((l) => ({ ...l, transactions: l.transactions.map((t) => (t.id === tx.id ? { ...t, deleted: true, updatedAt: Date.now() } : t)) }));
       haptic(12);
     },
-    onDeleteRule: (id) => deleteRule(id),
-    activeRule: (id) => !!ledger.rules.find((r) => r.id === id && r.active && !r.deleted),
   };
 
   const viewProps: ViewProps = {
@@ -271,11 +356,26 @@ export function App() {
     focusMonth: focus,
     onAdd: openAdd,
     onRule: (rule, accountId) => setModal({ type: "rule", editing: rule, accountId }),
+    onDeleteRule: setAskRule,
     onHistory: (scope) => go(scope === "contanti" ? "contanti/storico" : `conto/storico/${scope}`),
   };
 
   const sync = syncInfo(status);
   const onSync = () => (config ? void syncNow() : go("impostazioni/github"));
+
+  const started = rows.length > 0 || ledger.initialCashCents !== 0 || accounts.some((a) => a.initialBalanceCents !== 0);
+  if (welcome && !askLink && !connecting)
+    return (
+      <Setup
+        key={`${accounts.map((a) => `${a.id}:${a.initialBalanceCents}`).join()}/${ledger.initialCashCents}`}
+        accounts={accounts}
+        cash={ledger.initialCashCents}
+        started={started}
+        onDone={finishSetup}
+        draft={started ? null : draft}
+        onConnect={config || started ? null : (d) => { setDraft(d); setConnecting(true); go("impostazioni/github"); }}
+      />
+    );
 
   return (
     <div className="app min-h-[100dvh] text-[var(--text)]">
@@ -323,18 +423,23 @@ export function App() {
                 <ChevronLeft size={20} aria-hidden /> {historyYear ? "Storico" : PAGE_TITLE[tab]}
               </a>
             )}
+            {route.trip && (
+              <a href="#/viaggi" onClick={(e) => { e.preventDefault(); history.length > 1 ? history.back() : go("viaggi"); }} className="mb-1 hidden items-center text-left text-[16px] text-[var(--accent)] lg:flex">
+                <ChevronLeft size={20} aria-hidden /> Viaggi
+              </a>
+            )}
             {sub && (
               <a href="#/impostazioni" onClick={(e) => { e.preventDefault(); history.length > 1 ? history.back() : go("impostazioni"); }} className="mb-1 hidden items-center text-left text-[16px] text-[var(--accent)] lg:flex">
                 <ChevronLeft size={20} aria-hidden /> Impostazioni
               </a>
             )}
             <h1 className="page-title font-display relative mx-auto inline-block text-[32px] font-bold leading-tight tracking-tight">
-              {historyScope ? (historyYear ?? "Storico") : sub ? settingsTitle(sub) : pageTitle}
+              {historyScope ? (historyYear ?? "Storico") : sub ? settingsTitle(sub) : route.trip ? (trip?.name ?? "Viaggio") : pageTitle}
             </h1>
           </div>
         </div>
 
-        <div key={`${tab}/${sub ?? ""}/${historyScope ?? ""}/${historyYear ?? ""}`} className="view">
+        <div key={`${tab}/${sub ?? ""}/${historyScope ?? ""}/${historyYear ?? ""}/${route.trip ?? ""}`} className="view">
           {historyScope && (
             <HistoryPage
               ledger={ledger}
@@ -349,6 +454,21 @@ export function App() {
           {!historyScope && tab === "conto" && <AccountView {...viewProps} />}
           {!historyScope && tab === "contanti" && <CashView {...viewProps} />}
           {tab === "salvadanaio" && <PiggyView ledger={ledger} update={update} hidden={hidden} setHidden={setHidden} />}
+          {tab === "viaggi" && !route.trip && <TripsView ledger={ledger} hidden={hidden} setHidden={setHidden} onOpen={(id) => go(`viaggi/${id}`)} onNew={() => setModal({ type: "trip", editing: null })} onDelete={deleteTrip} />}
+          {tab === "viaggi" && route.trip && (trip ? (
+            <TripPage
+              ledger={ledger}
+              trip={trip}
+              hidden={hidden}
+              setHidden={setHidden}
+              actions={actions}
+              onAdd={() => setModal({ type: "tx", editing: null, kind: "spesa", account: "conto", tripId: trip.id })}
+              onEdit={() => setModal({ type: "trip", editing: trip })}
+              onDelete={(withTx) => deleteTrip(trip.id, withTx)}
+            />
+          ) : (
+            <p className="text-center text-[15px] text-[var(--dim)]">Questo viaggio non esiste più.</p>
+          ))}
           {tab === "impostazioni" && (
             <SettingsView
               page={sub}
@@ -361,7 +481,8 @@ export function App() {
               syncNow={() => void syncNow()}
               onDeleteAll={deleteAll}
               hidden={hidden}
-              onTour={() => { setModal(null); setTour(true); }}
+              onTour={() => { setModal(null); setTour("guida"); }}
+              onSkipSync={connecting ? () => go("conto") : undefined}
             />
           )}
         </div>
@@ -369,31 +490,11 @@ export function App() {
 
       {standalone && <PullToRefresh onSync={config ? syncNow : undefined} />}
 
-      {tour && <Tour go={go} onClose={() => setTour(false)} />}
+      {tour && <Tour go={go} onClose={() => { if (tour === "primo") go("conto"); setTour(null); }} />}
 
       <TokenAlert status={status} active={!!config && !welcome && !modal && !tour && !(tab === "impostazioni" && sub === "github")} onRenew={() => go("impostazioni/github")} />
 
-      {welcome && (
-        <Sheet title="Benvenuto in Wallet" onClose={() => closeWelcome(false)}>
-          <div className="pb-2 pt-1 text-[15px]">
-            <Doodle kind="wallet" size={110} className="mx-auto block" />
-            <p className="mt-4 text-center font-semibold">Dove salvare i movimenti?</p>
-            <button type="button" onClick={() => closeWelcome(false)} className="mt-2 flex w-full items-start gap-3 rounded-2xl bg-[var(--bg)] p-4 text-left">
-              <CloudOff size={20} aria-hidden className="mt-0.5 shrink-0 text-[var(--dim)]" />
-              <span className="font-semibold">Solo su questo dispositivo</span>
-            </button>
-            <button type="button" onClick={() => closeWelcome(true)} className="mt-2 flex w-full items-start gap-3 rounded-2xl bg-[var(--accent-soft)] p-4 text-left">
-              <Cloud size={20} aria-hidden className="mt-0.5 shrink-0 text-[var(--accent)]" />
-              <span>
-                <span className="block font-semibold">Nella mia repository privata di GitHub</span>
-                <span className="block text-sm text-[var(--dim)]">Sincronizzati su tutti i dispositivi</span>
-              </span>
-            </button>
-          </div>
-        </Sheet>
-      )}
-
-      {modal?.type === "tx" && (
+      {modal?.type === "tx" && (() => { const modalTrip = modal.tripId ? liveTrips(ledger).find((t) => t.id === modal.tripId) : undefined; return (
         <TxForm
           editing={modal.editing}
           initialKind={modal.kind}
@@ -401,10 +502,11 @@ export function App() {
           initialAccountId={modal.accountId}
           accounts={accounts}
           usedCategories={usedCategories}
+          trip={modalTrip ? { id: modalTrip.id, name: modalTrip.name, used: usedTripCategories(ledger) } : undefined}
           onSave={(d) => saveTx(d, modal.editing)}
           onClose={() => setModal(null)}
         />
-      )}
+      )})()}
       {modal?.type === "rule" && (
         <RuleForm
           editing={modal.editing}
@@ -415,9 +517,27 @@ export function App() {
           }
           usedCategories={usedCategories.spesa}
           onSave={(d) => saveRule(d, modal.editing, modal.accountId)}
-          onDelete={modal.editing ? () => { deleteRule(modal.editing!.id); done(); } : null}
+          onDelete={modal.editing ? () => { setAskRule(modal.editing); setModal(null); } : null}
           onClose={() => setModal(null)}
         />
+      )}
+      {askLink && (
+        <ConfirmSheet
+          title="Collegare questo dispositivo?"
+          text={`I dati verranno sincronizzati con ${askLink.owner}/${askLink.repo}. Continua solo se è la tua repository.`}
+          options={[{ label: "Collega", onClick: () => { setConfig(askLink); closeWelcome(); setAskLink(null); } }]}
+          onClose={() => setAskLink(null)}
+        />
+      )}
+      {askRule && (
+        <ConfirmSheet
+          title={`Eliminare ${askRule.note || askRule.category}?`}
+          options={[{ label: "Elimina", hint: "Non apparirà più in futuro, i movimenti passati restano", danger: true, onClick: () => { setAskRule(null); deleteRule(askRule.id); } }]}
+          onClose={() => setAskRule(null)}
+        />
+      )}
+      {modal?.type === "trip" && (
+        <TripSheet trip={modal.editing} onSave={(t) => saveTrip(t, modal.editing)} onClose={() => setModal(null)} />
       )}
       {modal?.type === "transfer" && (
         <TransferForm editing={modal.editing} onSave={(d) => saveTransfer(d, modal.editing)} onClose={() => setModal(null)} />

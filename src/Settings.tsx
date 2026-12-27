@@ -24,6 +24,7 @@ import {
   LogOut,
   Pencil,
   Palette,
+  Plane,
   Sparkles,
   SunMoon,
   Plus,
@@ -54,9 +55,11 @@ import {
 import { overwrite, selectAll } from "./formParts";
 import { Doodle, type DoodleKind } from "./Doodle";
 import { applyIcons } from "./platform";
-import { loadPalette, loadTheme, markPrefs, PALETTES, savePalette, saveTheme, THEMES, type PaletteId, type ThemeId } from "./palette";
+import { loadPalette, loadTheme, markPrefs, savePalette, saveTheme, type PaletteId, type ThemeId } from "./palette";
 import { accountIdOf, accountOf, activeBankAccounts, bankIdOf, mergeLedgers, parseCsv, parseLedger, serializeLedger, uid, formatIban, isValidIban, normalizeIban, type BankAccount, type Ledger, type Tx } from "./ledger";
 import type { SyncStatus } from "./useLedger";
+import { savedCode } from "./Access";
+import { ColorPicker, ThemePicker } from "./LookPickers";
 import { QrScanner } from "./QrScanner";
 import { centsToInput, fmt, parseAmountToCents } from "./ui";
 
@@ -182,6 +185,25 @@ function useAspetto<T>(load: () => T): [T, (v: T) => void] {
   return [cur, setCur];
 }
 
+const AUTHOR = "acbruni";
+
+function CodeRow({ code }: { code: string }) {
+  const [done, setDone] = useState(false);
+  const send = async () => {
+    const text = `Wallet: ${location.origin}${location.pathname}\nCodice di accesso: ${code}`;
+    if (typeof navigator.share === "function") {
+      try { await navigator.share({ text }); } catch {}
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setDone(true);
+      setTimeout(() => setDone(false), 2000);
+    } catch {}
+  };
+  return <Row icon={<KeyRound size={17} />} label="Codice per gli amici" keys="codice accesso condividi amici" value={done ? "Copiato" : code} chevron={false} onClick={() => void send()} />;
+}
+
 function ColorRow({ onPick }: { onPick: () => void }) {
   const [cur, setCur] = useAspetto<PaletteId>(loadPalette);
   const find = useContext(FindContext);
@@ -191,13 +213,7 @@ function ColorRow({ onPick }: { onPick: () => void }) {
       <span className="settings-icon flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px]" aria-hidden><Palette size={17} /></span>
       <div className="flex min-h-[64px] min-w-0 flex-1 items-center justify-between gap-2 pr-3">
         <span className="text-[16px]">Colore</span>
-        <div className="aspect-ctl flex shrink-0 items-center justify-between" role="radiogroup" aria-label="Colore">
-          {PALETTES.map((p) => (
-            <button key={p.id} type="button" role="radio" aria-checked={cur === p.id} aria-pressed={cur === p.id} aria-label={p.name} title={p.name} onClick={() => { savePalette(p.id); setCur(p.id); onPick(); }} className="dot-wrap">
-              <span className="dot block" style={{ background: `light-dark(${p.light}, ${p.dark})` }} />
-            </button>
-          ))}
-        </div>
+        <ColorPicker current={cur} onPick={(id) => { savePalette(id); setCur(id); onPick(); }} />
       </div>
     </div>
   );
@@ -212,13 +228,7 @@ function ThemeRow({ onPick }: { onPick: () => void }) {
       <span className="settings-icon flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px]" aria-hidden><SunMoon size={17} /></span>
       <div className="flex min-h-[64px] min-w-0 flex-1 items-center justify-between gap-2 pr-3">
         <span className="text-[16px]">Tema</span>
-        <div className="aspect-ctl theme-seg flex shrink-0 items-center rounded-full p-0.5" role="radiogroup" aria-label="Tema">
-          {THEMES.map((t) => (
-            <button key={t.id} type="button" role="radio" aria-checked={cur === t.id} onClick={() => { saveTheme(t.id, applyIcons); setCur(t.id); onPick(); }} className="theme-opt flex-1 rounded-full px-1 py-1.5 text-center text-[13px] font-medium">
-              {t.name}
-            </button>
-          ))}
-        </div>
+        <ThemePicker current={cur} onPick={(id) => { saveTheme(id, applyIcons); setCur(id); onPick(); }} />
       </div>
     </div>
   );
@@ -236,6 +246,7 @@ export function SettingsView({
   onDeleteAll,
   hidden,
   onTour,
+  onSkipSync,
 }: {
   page: SettingsPage;
   open: (p: SettingsPage) => void;
@@ -248,6 +259,7 @@ export function SettingsView({
   onDeleteAll: () => Promise<boolean>;
   hidden: boolean;
   onTour: () => void;
+  onSkipSync?: () => void;
 }) {
   const [msg, setMsg] = useState("");
   const [find, setFind] = useState("");
@@ -331,6 +343,7 @@ export function SettingsView({
           rules: incoming.rules.map((r) => ({ ...r, updatedAt: now })),
           accounts: activeBankAccounts(incoming).map((a) => ({ ...a, initialBalanceUpdatedAt: now, updatedAt: now })),
           goals: incoming.goals.map((g) => ({ ...g, updatedAt: now })),
+          trips: (incoming.trips ?? []).map((t) => ({ ...t, updatedAt: now })),
         };
         update((l) => mergeLedgers(l, stamped));
         setMsg(`Importati ${incoming.transactions.filter((t) => !t.deleted).length} movimenti.`);
@@ -394,6 +407,7 @@ export function SettingsView({
           <Group title="Sincronizzazione" tour="sync">
             <Row icon={<Cloud size={17} />} label="Account GitHub" keys="sincronizzazione token repository collega qr link" value={config ? config.repo : "Non collegato"} onClick={() => setPage("github")} />
             {config && <Row icon={<RefreshCw size={17} />} label="Sincronizza ora" keys="sincronizzazione aggiorna" value={syncValue} onClick={syncNow} chevron={false} />}
+            {config?.owner.toLowerCase() === AUTHOR && savedCode() && <CodeRow code={savedCode()!} />}
           </Group>
           <Group title="Aspetto" tour="aspetto">
             <ColorRow onPick={syncAspetto} />
@@ -455,7 +469,7 @@ export function SettingsView({
           </div>
         </div>
       )}
-      {page === "github" && <SyncSection config={config} setConfig={setConfig} status={status} syncNow={syncNow} />}
+      {page === "github" && <SyncSection config={config} setConfig={setConfig} status={status} syncNow={syncNow} onSkip={onSkipSync} />}
       {(page === "conto" || page?.startsWith("conto/")) && (
         <AccountPage
           account={selectedAccount}
@@ -523,7 +537,7 @@ function DeletePage({
       <Doodle kind="bin" size={104} className="mx-auto block text-[var(--expense)]" />
       <h2 className="mt-2 text-center text-[22px] font-bold">Eliminare tutti i dati?</h2>
       <p className="mx-auto mt-2 max-w-sm text-center text-[15px] leading-relaxed text-[var(--dim)]">
-        Vengono cancellati movimenti, abbonamenti, conti, saldi iniziali e obiettivi
+        Vengono cancellati movimenti, abbonamenti, conti, saldi iniziali, obiettivi e viaggi
         {config
           ? ` su tutti i dispositivi collegati: il file nella repository privata ${config.owner}/${config.repo} viene svuotato. Al termine GitHub viene scollegato e il token rimosso.`
           : "."}{" "}
@@ -704,7 +718,7 @@ function AccountPage({
               Annulla
             </button>
             <button type="button" className="btn btn-danger" onClick={onDelete}>
-              Sì, elimina
+              Elimina
             </button>
           </div>
         </div>
@@ -751,12 +765,12 @@ const PRIVACY: [ReactNode, string, string][] = [
   [<Smartphone size={17} />, "Dati sul tuo dispositivo", "Wallet non ha un server. I movimenti sono salvati nel browser di questo dispositivo e non lasciano il telefono o il computer, a meno che tu non scelga di sincronizzarli."],
   [<Cloud size={17} />, "Sincronizzazione facoltativa", "Se colleghi GitHub, i dati vengono scritti direttamente nella tua repository privata, senza passare da altri servizi. Solo tu puoi vederla. Anche i conti aggiuntivi, gli obiettivi del Salvadanaio e il colore e il tema scelti in Aspetto stanno nello stesso file e vengono cancellati con Cancella tutto."],
   [<KeyRound size={17} />, "Il tuo token", "Il token di GitHub resta salvato solo su questo dispositivo e può accedere unicamente alla repository dei dati che hai scelto. Puoi revocarlo in qualsiasi momento dalle impostazioni di GitHub."],
-  [<QrCode size={17} />, "Il codice QR", "Il codice QR e il link per collegare un altro dispositivo contengono il tuo token di GitHub: chi li ha può collegarsi alla repository dei tuoi dati. Trattali come una password: non mostrarli, fotografarli o inviarli ad altri, e se usi il link mandalo solo a te stesso. Se sospetti che qualcuno li abbia visti, revoca il token dalle impostazioni di GitHub e creane uno nuovo."],
-  [<ScanLine size={17} />, "La fotocamera", "Wallet usa la fotocamera solo quando premi Inquadra il codice QR, e solo per leggere quel codice. Le immagini non vengono salvate né inviate da nessuna parte e la fotocamera si spegne appena il codice è letto o chiudi la finestra."],
-  [<ExternalLink size={17} />, "Link degli obiettivi", "Il link di un obiettivo è salvato insieme agli altri dati. Wallet non lo visita da solo: il negozio viene aperto, in una nuova scheda, solo quando tocchi l'icona accanto al nome, e da quel momento vale l'informativa sulla privacy di quel sito. I link copiati da un negozio o da un'app possono contenere codici di tracciamento del negozio stesso, di solito dopo il punto interrogativo: Wallet li conserva come li incolli, quindi se preferisci puoi toglierli prima di salvare."],
+  [<QrCode size={17} />, "Il codice QR", "Il codice QR e il link per collegare un altro dispositivo contengono il tuo token di GitHub: chi li ha può collegarsi alla repository dei tuoi dati. Trattali come una password: non mostrarli, fotografarli o inviarli ad altri e se usi il link mandalo solo a te stesso. Se sospetti che qualcuno li abbia visti, revoca il token dalle impostazioni di GitHub e creane uno nuovo."],
+  [<ScanLine size={17} />, "La fotocamera", "Wallet usa la fotocamera solo quando premi Inquadra il codice QR e solo per leggere quel codice. Le immagini non vengono salvate né inviate da nessuna parte e la fotocamera si spegne appena il codice è letto o chiudi la finestra."],
+  [<ExternalLink size={17} />, "Link degli obiettivi", "Il link di un obiettivo è salvato insieme agli altri dati. Wallet non lo visita da solo: il negozio viene aperto, in una nuova scheda, solo quando tocchi l'icona accanto al nome e da quel momento vale l'informativa sulla privacy di quel sito. I link copiati da un negozio o da un'app possono contenere codici di tracciamento del negozio stesso, di solito dopo il punto interrogativo: Wallet li conserva come li incolli, quindi se preferisci puoi toglierli prima di salvare."],
   [<EyeOff size={17} />, "Nessun tracciamento", "Niente pubblicità, statistiche o cookie di profilazione. Wallet non raccoglie, non vende e non condivide alcuna informazione."],
   [<Globe size={17} />, "Ospitata su GitHub Pages", "Come per qualsiasi sito, GitHub può registrare dati tecnici di accesso, come l'indirizzo IP, secondo la propria informativa sulla privacy."],
-  [<Trash2 size={17} />, "Cancellare tutto", "In fondo alle Impostazioni, Cancella tutto elimina movimenti, abbonamenti, conti, saldi iniziali e obiettivi. Se GitHub è collegato, svuota anche il file nella repository privata, quindi la cancellazione vale per tutti i dispositivi collegati; al termine GitHub viene scollegato e il token rimosso. La cronologia della repository su GitHub conserva però le versioni precedenti del file: per eliminarle del tutto cancella la repository da GitHub e revoca il token."],
+  [<Trash2 size={17} />, "Cancellare tutto", "In fondo alle Impostazioni, Cancella tutto elimina movimenti, abbonamenti, conti, saldi iniziali, obiettivi e viaggi. Se GitHub è collegato, svuota anche il file nella repository privata, quindi la cancellazione vale per tutti i dispositivi collegati; al termine GitHub viene scollegato e il token rimosso. La cronologia della repository su GitHub conserva però le versioni precedenti del file: per eliminarle del tutto cancella la repository da GitHub e revoca il token."],
 ];
 
 function PrivacyPage() {
@@ -800,7 +814,7 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
         icon: <Copy size={17} />,
         title: "IBAN del conto",
         text: "Puoi salvare l'IBAN di ogni conto per averlo sempre a portata di mano. Compare sotto il saldo, con un pulsante per inviarlo in un messaggio o copiarlo. Wallet controlla che sia scritto correttamente, ma non lo usa per nient'altro.",
-        steps: ["Apri Impostazioni › Saldi iniziali e tocca il conto.", "Tocca Incolla, oppure scrivi l'IBAN nel campo, e poi Salva."],
+        steps: ["Apri Impostazioni › Saldi iniziali e tocca il conto.", "Tocca Incolla, oppure scrivi l'IBAN nel campo e poi Salva."],
       },
       {
         icon: <Landmark size={17} />,
@@ -841,12 +855,12 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <Trash2 size={17} />,
         title: "Eliminare un abbonamento",
-        text: "Apri l'abbonamento e tocca Elimina abbonamento: spariscono anche tutti i movimenti che aveva registrato, ovunque compaiano. Per togliere un solo addebito, invece, eliminalo dallo storico e scegli Solo questo.",
+        text: "Scorri la sua riga verso destra e tocca Elimina; dal computer apri l'abbonamento e clicca Elimina abbonamento. Non verrà più addebitato e i movimenti già pagati restano. Se elimini un addebito dai movimenti, sparisce solo quello e l'abbonamento continua.",
       },
       {
         icon: <History size={17} />,
         title: "Modificare un solo addebito",
-        text: "Se un mese hai pagato una cifra diversa, tocca quel movimento nello storico e scegli Modifica. Cambia solo quel mese: l'abbonamento e gli altri mesi restano come sono, e quel mese resta come l'hai lasciato anche se in seguito modifichi l'abbonamento.",
+        text: "Se un mese hai pagato una cifra diversa, tocca quel movimento nello storico e scegli Modifica. Cambia solo quel mese: l'abbonamento e gli altri mesi restano come sono e quel mese resta come l'hai lasciato anche se in seguito modifichi l'abbonamento.",
       },
     ],
   },
@@ -872,13 +886,24 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
         icon: <Target size={17} />,
         title: "Obiettivi",
         text: "Per ogni cosa che vuoi comprare vedi quanto hai messo da parte, quanto manca e a che punto sei. Quando arrivi alla cifra compare Raggiunto.",
-        steps: ["Tocca il pulsante + nel riquadro Obiettivi.", "Scrivi la cifra da raggiungere, cosa vuoi comprare e quanto hai già messo da parte.", "Se vuoi, incolla in Link l'indirizzo del prodotto: accanto al nome compare un'icona che lo apre.", "Per aggiornarlo o eliminarlo, tocca l'obiettivo."],
+        steps: ["Tocca Nuovo obiettivo.", "Scrivi la cifra da raggiungere, cosa vuoi comprare e quanto hai già messo da parte.", "Se vuoi, incolla in Link l'indirizzo del prodotto: accanto al nome compare un'icona che lo apre.", "Per aggiornarlo, tocca l'obiettivo.", "Per eliminarlo, scorri la riga verso destra e tocca Elimina; dal computer apri l'obiettivo e clicca Elimina obiettivo."],
       },
       {
         icon: <Check size={17} />,
         title: "Segnare un acquisto",
-        text: "Quando un obiettivo è raggiunto, aprilo e in Acquisto scegli con cosa l'hai pagato (contanti o uno dei conti) e la data. Toccando Segna come acquistato, Wallet registra l'uscita con la categoria Obiettivi e il saldo scende di conseguenza. L'obiettivo passa tra gli Acquistati; con Annulla acquisto l'uscita viene tolta.",
+        text: "Quando un obiettivo è raggiunto, aprilo e in Acquisto scegli con cosa l'hai pagato (contanti o uno dei conti) e la data. Toccando Segna come acquistato, Wallet registra l'uscita con la categoria Obiettivi e il saldo scende di conseguenza. L'obiettivo passa tra gli Acquistati; con Annulla acquisto l'uscita viene tolta. Se invece elimini l'obiettivo, Wallet chiede se eliminare anche l'uscita dell'acquisto o lasciarla nello storico.",
         steps: ["Tocca un obiettivo tra i Raggiunti.", "In Acquisto scegli Pagato con e la data.", "Tocca Segna come acquistato."],
+      },
+    ],
+  },
+  {
+    title: "Viaggi",
+    items: [
+      {
+        icon: <Plane size={17} />,
+        title: "Un viaggio",
+        text: "Nella pagina Viaggi tocca Nuovo viaggio e indica il luogo e le date. Nella scheda del viaggio, con Aggiungi movimento registri le spese come al solito: si scalano dal conto o dai contanti scelti in Pagato con. Nel mese compaiono con la categoria Viaggio e il luogo come nota; nella scheda del viaggio invece vedi per cosa hai speso, i giorni e la media al giorno, con il riquadro Dove sono andati i soldi. Finite le date, il viaggio passa tra i Conclusi. In fondo alla scheda trovi Modifica luogo e date. Per eliminare un viaggio scorri la sua riga verso destra nell'elenco e tocca Elimina; dal computer usa Elimina viaggio in fondo alla scheda. Wallet chiede se eliminare anche le spese, che spariscono dal conto, dai contanti e dallo storico, o lasciarle con la categoria Viaggio.",
+        steps: ["Viaggi › Nuovo viaggio: luogo e date.", "Apri il viaggio e tocca Aggiungi movimento.", "Per cambiare luogo o date usa Modifica luogo e date in fondo alla scheda."],
       },
     ],
   },
@@ -888,17 +913,17 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <History size={17} />,
         title: "Consultare lo storico",
-        text: "Il mese in corso è nella pagina principale di Conto e Contanti, nella sezione Movimenti. I mesi passati sono in Storico, subito sotto: la pagina elenca gli anni dal più recente; tocca un anno per aprire la sua pagina con i mesi, e tocca un mese per vedere la ripartizione delle uscite per categoria, i filtri Entrate e Uscite e i movimenti.",
+        text: "Il mese in corso è nella pagina principale di Conto e Contanti, nella sezione Movimenti. I mesi passati sono in Storico, subito sotto: la pagina elenca gli anni dal più recente; tocca un anno per aprire la sua pagina con i mesi e tocca un mese per vedere la ripartizione delle uscite per categoria, i filtri Entrate e Uscite e i movimenti.",
       },
       {
         icon: <Trash2 size={17} />,
         title: "Modificare o eliminare un movimento",
-        text: "Tocca un movimento nello storico per vedere Modifica ed Elimina. L'eliminazione vale ovunque: il movimento sparisce dallo storico e dai saldi. Se il movimento viene da un abbonamento puoi eliminare solo quello o l'abbonamento intero.",
+        text: "Tocca un movimento nel mese, nello storico o nella scheda di un viaggio per modificarlo. Per eliminarlo scorri la riga verso destra e tocca Elimina; dal computer clicca il movimento e scegli Modifica o Elimina. Wallet chiede sempre conferma. Lo stesso gesto vale per abbonamenti, obiettivi e viaggi. Modifiche ed eliminazioni valgono ovunque: il movimento cambia o sparisce dal mese, dallo storico, dal viaggio e dai saldi. Se è l'acquisto di un obiettivo, eliminandolo l'obiettivo torna tra i Raggiunti.",
       },
       {
         icon: <Search size={17} />,
         title: "Cercare",
-        text: "In cima allo Storico, Cerca movimenti trova qualsiasi movimento per categoria, nota o data, in tutti gli anni e anche nel mese in corso, e mostra il totale dei risultati. La barra in cima alle Impostazioni, invece, cerca tra le voci delle Impostazioni.",
+        text: "In cima allo Storico, Cerca movimenti trova qualsiasi movimento per categoria, nota o data, in tutti gli anni e anche nel mese in corso e mostra il totale dei risultati. La barra in cima alle Impostazioni, invece, cerca tra le voci delle Impostazioni.",
       },
     ],
   },
@@ -919,7 +944,7 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <Trash2 size={17} />,
         title: "Cancellare tutto",
-        text: "In fondo alle Impostazioni trovi Cancella tutto: elimina movimenti, abbonamenti, conti, saldi iniziali e obiettivi. Se hai collegato GitHub, svuota anche il file nella repository privata, quindi la cancellazione vale per tutti i dispositivi collegati; al termine GitHub viene scollegato e il token rimosso. Se vuoi conservare una copia, salva prima un backup completo: potrai reimportarlo in qualsiasi momento.",
+        text: "In fondo alle Impostazioni trovi Cancella tutto: elimina movimenti, abbonamenti, conti, saldi iniziali, obiettivi e viaggi. Se hai collegato GitHub, svuota anche il file nella repository privata, quindi la cancellazione vale per tutti i dispositivi collegati; al termine GitHub viene scollegato e il token rimosso. Se vuoi conservare una copia, salva prima un backup completo: potrai reimportarlo in qualsiasi momento.",
         steps: ["Apri Impostazioni e scorri fino in fondo.", "Tocca Cancella tutto.", "Scrivi CANCELLA e conferma."],
       },
       {
@@ -940,12 +965,12 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <EyeOff size={17} />,
         title: "Nascondere gli importi",
-        text: "Tocca l'occhio accanto al saldo, o accanto agli Obiettivi nel Salvadanaio, per nascondere o mostrare tutte le cifre: utile quando usi l'app in pubblico.",
+        text: "Tocca l'occhio accanto al saldo oppure sopra l'elenco degli obiettivi o dei viaggi per nascondere o mostrare tutte le cifre: utile quando usi l'app in pubblico.",
       },
       {
         icon: <Keyboard size={17} />,
         title: "Scorciatoie sul computer",
-        text: "1, 2 e 3 aprono Conto, Contanti e Salvadanaio, N aggiunge un'uscita, E un'entrata, / apre la ricerca dei movimenti nello Storico, H nasconde o mostra gli importi.",
+        text: "1, 2, 3 e 4 aprono Conto, Contanti, Salvadanaio e Viaggi, N aggiunge un'uscita, E un'entrata, / apre la ricerca dei movimenti nello Storico, H nasconde o mostra gli importi.",
       },
     ],
   },
@@ -1065,7 +1090,7 @@ const SYNC_GROUPS: { title: string; steps: ReactNode[]; note?: ReactNode }[] = [
     ],
     note: (
       <>
-        Se il collegamento <i>Nuovo token</i> non funziona, ci arrivi anche a mano: foto del profilo in alto a destra › <i>Settings</i> › <i>Developer settings</i> (in fondo al menu a sinistra) › <i>Personal access tokens</i> › <i>Fine-grained tokens</i> › <i>Generate new token</i>. Poi scrivi tu <b>Wallet</b> in <i>Token name</i>, in <i>Expiration</i> scegli <i>Custom</i> e una data tra un anno, e prosegui dal passaggio sulla <i>Repository access</i>.
+        Se il collegamento <i>Nuovo token</i> non funziona, ci arrivi anche a mano: foto del profilo in alto a destra › <i>Settings</i> › <i>Developer settings</i> (in fondo al menu a sinistra) › <i>Personal access tokens</i> › <i>Fine-grained tokens</i> › <i>Generate new token</i>. Poi scrivi tu <b>Wallet</b> in <i>Token name</i>, in <i>Expiration</i> scegli <i>Custom</i> e una data tra un anno e prosegui dal passaggio sulla <i>Repository access</i>.
       </>
     ),
   },
@@ -1082,11 +1107,13 @@ function SyncSection({
   setConfig,
   status,
   syncNow,
+  onSkip,
 }: {
   config: SyncConfig | null;
   setConfig: (c: SyncConfig | null) => void;
   status: SyncStatus;
   syncNow: () => void;
+  onSkip?: () => void;
 }) {
   const [owner, setOwner] = useState(config?.owner ?? DEFAULT_OWNER);
   const [token, setToken] = useState("");
@@ -1190,6 +1217,7 @@ function SyncSection({
         title="Sincronizzazione con GitHub"
         text="Ora i dati sono solo su questo dispositivo. Per ritrovarli su telefono, tablet e computer, Wallet può salvarli in una repository privata di GitHub, gratis."
       />
+      {onSkip && <button type="button" onClick={onSkip} className="card mt-3 min-h-[50px] w-full text-center text-[16px] font-semibold text-[var(--accent)]">Continua senza GitHub</button>}
       <section className="mt-7">
         <h3 className="mb-2 px-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--dim)]">Già collegata su un altro dispositivo</h3>
         <div className="card p-4">

@@ -179,7 +179,7 @@ export function useLedger() {
     setConfig(null);
     setDirty(false);
     try {
-      localStorage.removeItem("ees.welcome");
+      localStorage.removeItem("ees.avvio");
     } catch {}
     return true;
   }, [commit, sync, setConfig]);

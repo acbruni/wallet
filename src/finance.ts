@@ -95,9 +95,10 @@ export function monthlyCost(rule: Rule): number {
   return rule.every === "anno" ? Math.round(rule.amountCents / 12) : rule.amountCents;
 }
 
-export function nextDateOf(rule: Rule): string | null {
+export function nextDateOf(rule: Rule, txs: Tx[] = []): string | null {
   const until = shiftMonthKey(currentMonthKey(), 25) + "-28";
-  return nextDates(rule, shiftDay(todayLocal(), -1), until)[0] ?? null;
+  const skipped = new Set(txs.filter((t) => t.ruleId === rule.id && t.deleted).map((t) => t.recurrenceMonth));
+  return nextDates(rule, shiftDay(todayLocal(), -1), until).find((d) => !skipped.has(d.slice(0, 7))) ?? null;
 }
 
 export function shiftDay(iso: string, delta: number): string {

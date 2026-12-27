@@ -64,6 +64,17 @@
           "sizes": "192x192"
         }
       ]
+    },
+    {
+      "name": "Viaggi",
+      "short_name": "Viaggi",
+      "url": "./#/viaggi",
+      "icons": [
+        {
+          "src": "icon-192.png?v=4",
+          "sizes": "192x192"
+        }
+      ]
     }
   ]
 }

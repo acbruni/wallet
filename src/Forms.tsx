@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-react";
 import { nextDateOf } from "./finance";
 import { AmountInput, CategoryRows, DateRow, DEFAULT_CATEGORIES, FormHeader, NEW_CATEGORY, row, SelectRow, TextRow, withUsed } from "./formParts";
 import { todayLocal, type Frequency, type Rule, type Tx } from "./ledger";
-import { centsToInput, parseAmountToCents, Segmented, Sheet } from "./ui";
+import { centsToInput, isTouch, parseAmountToCents, Segmented, Sheet } from "./ui";
 
 export type RuleDraft = {
   name: string;
@@ -43,7 +43,6 @@ export function RuleForm({
   const [every, setEvery] = useState<Frequency>(editing?.every ?? "mese");
   const [date, setDate] = useState(() => (editing ? (nextDateOf(editing) ?? todayLocal()) : todayLocal()));
   const [scope, setScope] = useState<EditScope>("futuro");
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState("");
 
   const categories = useMemo(
@@ -110,19 +109,10 @@ export function RuleForm({
             })}
           </div>
         )}
-        {onDelete && !confirmDelete && (
-          <button type="button" onClick={() => setConfirmDelete(true)} className="form-group mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--surface)] text-[15px] text-[var(--expense)]">
+        {onDelete && !isTouch() && (
+          <button type="button" onClick={onDelete} className="form-group mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--surface)] text-[15px] text-[var(--expense)]">
             <Trash2 size={16} aria-hidden /> Elimina abbonamento
           </button>
-        )}
-        {onDelete && confirmDelete && (
-          <div className="mt-4 text-center">
-            <p className="text-sm">Verranno eliminati anche tutti i movimenti registrati da questo abbonamento.</p>
-            <div className="mt-2 flex justify-center gap-2">
-              <button type="button" className="btn" onClick={() => setConfirmDelete(false)}>Annulla</button>
-              <button type="button" className="btn btn-danger" onClick={onDelete}>Elimina</button>
-            </div>
-          </div>
         )}
         <button type="submit" className="sr-only">Salva</button>
       </form>

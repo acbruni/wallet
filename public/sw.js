@@ -1,4 +1,4 @@
-const CACHE = "wallet-v75";
+const CACHE = "wallet-v85";
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "./manifest.webmanifest", "./icon-192.png?v=4"])).then(() => self.skipWaiting()));
 });
@@ -27,7 +27,7 @@ self.addEventListener("fetch", (e) => {
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, copy));
+          caches.open(CACHE).then((c) => c.put(e.request.mode === "navigate" ? "./" : e.request, copy));
         }
         return res;
       })

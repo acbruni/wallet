@@ -17,6 +17,19 @@ export type Tx = {
   updatedAt: number;
   edited?: boolean;
   deleted?: boolean;
+  tripId?: string;
+  tripCategory?: string;
+  tripNote?: string;
+};
+
+export type Trip = {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  createdAt: number;
+  updatedAt: number;
+  deleted?: boolean;
 };
 
 export type Rule = {
@@ -79,6 +92,7 @@ export type Ledger = {
   rules: Rule[];
   accounts: BankAccount[];
   goals: Goal[];
+  trips?: Trip[];
   clearedAt?: number;
   prefs?: Prefs;
 };
@@ -95,6 +109,7 @@ export const emptyLedger = (): Ledger => ({
   rules: [],
   accounts: [],
   goals: [],
+  trips: [],
   clearedAt: 0,
 });
 
@@ -198,6 +213,7 @@ export function mergeLedgers(a: Ledger, b: Ledger): Ledger {
     rules: mergeById(a.rules, b.rules).filter((r) => r.updatedAt > clearedAt),
     accounts: mergeById(a.accounts ?? [], b.accounts ?? []).filter((x) => x.updatedAt > clearedAt),
     goals: mergeById(a.goals ?? [], b.goals ?? []).filter((g) => g.updatedAt > clearedAt),
+    trips: mergeById(a.trips ?? [], b.trips ?? []).filter((t) => t.updatedAt > clearedAt),
     prefs: [(b.prefs?.updatedAt ?? 0) > (a.prefs?.updatedAt ?? 0) ? b.prefs : a.prefs].find((p) => p && p.updatedAt > clearedAt),
   };
 }
@@ -209,6 +225,7 @@ export function serializeLedger(l: Ledger): string {
   const rules = [...l.rules].sort((x, y) => x.id.localeCompare(y.id));
   const accounts = [...(l.accounts ?? [])].sort((x, y) => x.createdAt - y.createdAt || x.id.localeCompare(y.id));
   const goals = [...(l.goals ?? [])].sort((x, y) => x.createdAt - y.createdAt || x.id.localeCompare(y.id));
+  const trips = [...(l.trips ?? [])].sort((x, y) => x.createdAt - y.createdAt || x.id.localeCompare(y.id));
   const lines = [
     "{",
     `  "version": 4,`,
@@ -219,6 +236,7 @@ export function serializeLedger(l: Ledger): string {
     `  "clearedAt": ${l.clearedAt ?? 0},`,
     ...(l.prefs ? [`  "prefs": ${JSON.stringify({ colore: l.prefs.colore, tema: l.prefs.tema, updatedAt: l.prefs.updatedAt })},`] : []),
     `  "goals": [${goals.length ? "\n" + goals.map((g) => "    " + JSON.stringify(g)).join(",\n") + "\n  " : ""}],`,
+    ...(trips.length ? [`  "trips": [\n${trips.map((t) => "    " + JSON.stringify(t)).join(",\n")}\n  ],`] : []),
     `  "rules": [${rules.length ? "\n" + rules.map((r) => "    " + JSON.stringify(r)).join(",\n") + "\n  " : ""}],`,
     `  "accounts": [${accounts.length ? "\n" + accounts.map((a) => "    " + JSON.stringify(a)).join(",\n") + "\n  " : ""}],`,
     `  "transactions": [${txs.length ? "\n" + txs.map((t) => "    " + JSON.stringify(t)).join(",\n") + "\n  " : ""}]`,
@@ -252,6 +270,7 @@ export function parseLedger(raw: unknown): Ledger {
     transactions: txs.filter(isTx),
     rules: rules.filter(isRule),
     goals: (Array.isArray(obj.goals) ? obj.goals : []).filter(isGoal),
+    trips: (Array.isArray(obj.trips) ? obj.trips : []).filter(isTrip),
     prefs: isPrefs(obj.prefs) ? { colore: obj.prefs.colore, tema: obj.prefs.tema, updatedAt: obj.prefs.updatedAt } : undefined,
     accounts:
       accounts.length > 0
@@ -275,6 +294,17 @@ function isGoal(g: unknown): g is Goal {
     (x.boughtTxId === undefined || typeof x.boughtTxId === "string")
   );
 }
+
+function isTrip(t: unknown): t is Trip {
+  const x = t as Trip;
+  return (
+    !!x && typeof x.id === "string" && typeof x.name === "string" && x.name.length <= 60 &&
+    DATE.test(x.startDate) && DATE.test(x.endDate) &&
+    typeof x.createdAt === "number" && typeof x.updatedAt === "number"
+  );
+}
+
+export const liveTrips = (l: Ledger) => (l.trips ?? []).filter((t) => !t.deleted);
 
 function isBankAccount(a: unknown): a is BankAccount {
   const x = a as BankAccount;
@@ -304,7 +334,10 @@ function isTx(t: unknown): t is Tx {
   const x = t as Tx;
   return (
     !!x && typeof x.id === "string" && KIND.has(x.kind) && Number.isInteger(x.amountCents) &&
-    typeof x.category === "string" && DATE.test(x.date) && typeof x.updatedAt === "number"
+    typeof x.category === "string" && DATE.test(x.date) && typeof x.updatedAt === "number" &&
+    (x.tripId === undefined || typeof x.tripId === "string") &&
+    (x.tripCategory === undefined || typeof x.tripCategory === "string") &&
+    (x.tripNote === undefined || typeof x.tripNote === "string")
   );
 }
 

@@ -1,5 +1,6 @@
+import { createPortal } from "react-dom";
 import { useEffect, useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 import { isAndroid } from "./platform";
 
 const euro = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" });
@@ -40,6 +41,29 @@ export const dayLabel = (d: string) =>
 
 export const isTouch = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
 
+const sheetEntries = (): string[] => (history.state?.sheets as string[] | undefined) ?? [];
+const closing = new Set<string>();
+
+function openSheetEntry(marker: string) {
+  const sheets = [...sheetEntries().filter((m) => !closing.has(m)), marker];
+  const state = { ...(history.state ?? {}), sheets };
+  const reused = [...closing].pop();
+  if (reused) {
+    closing.delete(reused);
+    history.replaceState(state, "");
+  } else history.pushState(state, "");
+}
+
+function closeSheetEntry(marker: string) {
+  closing.add(marker);
+  queueMicrotask(() => {
+    if (closing.size === 0) return;
+    const steps = closing.size;
+    closing.clear();
+    history.go(-steps);
+  });
+}
+
 export function Sheet({
   title,
   onClose,
@@ -61,16 +85,17 @@ export function Sheet({
   useEffect(() => {
     if (!isAndroid) return;
     const marker = `sheet-${Math.random().toString(36).slice(2)}`;
-    history.pushState({ ...(history.state ?? {}), sheet: marker }, "");
+    openSheetEntry(marker);
     let popped = false;
     const onPop = () => {
+      if (popped || sheetEntries().includes(marker)) return;
       popped = true;
       closeRef.current();
     };
     window.addEventListener("popstate", onPop);
     return () => {
       window.removeEventListener("popstate", onPop);
-      if (!popped && history.state?.sheet === marker) history.back();
+      if (!popped && sheetEntries().includes(marker)) closeSheetEntry(marker);
     };
   }, []);
   useEffect(() => {
@@ -126,6 +151,126 @@ export function Sheet({
         </div>
       </div>
     </div>
+  );
+}
+
+const SWIPE_OPEN = 104;
+const SWIPE_EDGE = 28;
+let openRow: (() => void) | null = null;
+
+export function SwipeRow({ onDelete, className = "", children, ...rest }: { onDelete: () => void; className?: string; children: ReactNode; "data-tour"?: string }) {
+  const row = useRef<HTMLLIElement>(null);
+  const face = useRef<HTMLDivElement>(null);
+  const close = useRef(() => {});
+  useEffect(() => {
+    const li = row.current;
+    const el = face.current;
+    if (!li || !el) return;
+    let x0 = 0;
+    let y0 = 0;
+    let base = 0;
+    let pos = 0;
+    let axis: "x" | "y" | null = "y";
+    let swiped = 0;
+    let rest = 0;
+    const settle = (open: boolean) => {
+      window.clearTimeout(rest);
+      pos = open ? SWIPE_OPEN : 0;
+      el.style.transition = "transform 0.22s ease-out";
+      el.style.transform = open ? `translate3d(${SWIPE_OPEN}px, 0, 0)` : "";
+      if (open) openRow = shut;
+      else {
+        if (openRow === shut) openRow = null;
+        rest = window.setTimeout(() => li.classList.remove("swiping"), 230);
+      }
+    };
+    const shut = () => settle(false);
+    close.current = shut;
+    const start = (e: TouchEvent) => {
+      if (axis === "x") end();
+      const t = e.touches[0]!;
+      axis = e.touches.length === 1 && (pos > 0 || t.clientX > SWIPE_EDGE) ? null : "y";
+      x0 = t.clientX;
+      y0 = t.clientY;
+      base = pos;
+    };
+    const move = (e: TouchEvent) => {
+      if (axis === "y") return;
+      const x = e.touches[0]!.clientX - x0;
+      const y = e.touches[0]!.clientY - y0;
+      if (!axis) {
+        if (Math.abs(x) < 8 && Math.abs(y) < 8) return;
+        axis = (x > 0 || base > 0) && Math.abs(x) > Math.abs(y) * 1.3 ? "x" : "y";
+        if (axis === "y") return;
+        window.clearTimeout(rest);
+        li.classList.add("swiping");
+        el.style.transition = "none";
+      }
+      if (e.cancelable) e.preventDefault();
+      const v = Math.max(0, base + x);
+      pos = v > SWIPE_OPEN ? SWIPE_OPEN + (v - SWIPE_OPEN) * 0.2 : v;
+      el.style.transform = `translate3d(${pos}px, 0, 0)`;
+    };
+    const end = () => {
+      if (axis !== "x") return;
+      axis = "y";
+      swiped = Date.now();
+      settle(pos > (base > 0 ? SWIPE_OPEN * 0.7 : SWIPE_OPEN * 0.45));
+    };
+    const click = (e: MouseEvent) => {
+      const open = pos > 0;
+      if (!open && Date.now() - swiped > 400) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (open && Date.now() - swiped > 400) shut();
+    };
+    const outside = (e: Event) => {
+      if (openRow === shut && !li.contains(e.target as Node)) shut();
+    };
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", end);
+    el.addEventListener("touchcancel", end);
+    el.addEventListener("click", click, true);
+    document.addEventListener("touchstart", outside, { passive: true });
+    return () => {
+      window.clearTimeout(rest);
+      if (openRow === shut) openRow = null;
+      el.removeEventListener("touchstart", start);
+      el.removeEventListener("touchmove", move);
+      el.removeEventListener("touchend", end);
+      el.removeEventListener("touchcancel", end);
+      el.removeEventListener("click", click, true);
+      document.removeEventListener("touchstart", outside);
+    };
+  }, []);
+  return (
+    <li ref={row} className="swipe-row" {...rest}>
+      <button type="button" className="swipe-under" style={{ width: SWIPE_OPEN }} onClick={() => { close.current(); onDelete(); }}>
+        <Trash2 size={18} aria-hidden /> Elimina
+      </button>
+      <div ref={face} className={`swipe-face ${className}`}>{children}</div>
+    </li>
+  );
+}
+
+export type ConfirmOption = { label: string; hint?: string; danger?: boolean; onClick: () => void };
+
+export function ConfirmSheet({ title, text, options, onClose }: { title: string; text?: string; options: ConfirmOption[]; onClose: () => void }) {
+  return createPortal(
+    <Sheet title={title} onClose={onClose} center header={<h2 className="shrink-0 px-6 pb-1 pt-6 text-center text-[19px] font-semibold">{title}</h2>}>
+      {text && <p className="px-1 text-center text-[15px] text-[var(--dim)]">{text}</p>}
+      <div className="mt-5 space-y-2">
+        {options.map((o) => (
+          <button key={o.label} type="button" onClick={o.onClick} className={`flex w-full flex-col items-center justify-center rounded-2xl px-4 py-3 text-center ${o.danger ? "bg-[var(--expense-soft)] text-[var(--expense)]" : "bg-[var(--surface-alt)]"}`}>
+            <span className="text-[16px] font-semibold">{o.label}</span>
+            {o.hint && <span className="mt-0.5 text-[13px] font-normal opacity-75">{o.hint}</span>}
+          </button>
+        ))}
+        <button type="button" onClick={onClose} className="flex min-h-[48px] w-full items-center justify-center rounded-2xl text-[16px] font-medium text-[var(--accent)]">Annulla</button>
+      </div>
+    </Sheet>,
+    document.body,
   );
 }
 

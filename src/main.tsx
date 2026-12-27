@@ -1,7 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { AccessGate } from "./Access";
 import { App } from "./App";
-import { consumeSetupLink, saveConfig } from "./github";
+import { consumeSetupLink } from "./github";
 import "./styles.css";
 import { applyPalette, applyTheme } from "./palette";
 import { applyPlatform } from "./platform";
@@ -11,7 +12,6 @@ applyPalette();
 applyTheme();
 
 const fromLink = consumeSetupLink();
-if (fromLink) saveConfig(fromLink);
 
 if (new URL(location.href).searchParams.has("r")) {
   const url = new URL(location.href);
@@ -21,7 +21,9 @@ if (new URL(location.href).searchParams.has("r")) {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <AccessGate>
+      <App link={fromLink} />
+    </AccessGate>
   </StrictMode>,
 );
 

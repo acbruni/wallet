@@ -1,10 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Check, ExternalLink, Eye, EyeOff, Plus, ShoppingBag, Trash2, Undo2 } from "lucide-react";
-import { Doodle } from "./Doodle";
-import { FitAmount } from "./Views";
+import { Check, ExternalLink, ShoppingBag, Trash2, Undo2 } from "lucide-react";
+import { FitAmount, GroupHead, NewCard } from "./Views";
 import { AmountInput, DateRow, FormHeader, overwrite, row, selectAll, SelectRow, TextRow } from "./formParts";
 import { accountOf, activeBankAccounts, bankIdOf, DEFAULT_ACCOUNT_ID, todayLocal, uid, type Account, type BankAccount, type Goal, type Ledger, type Tx } from "./ledger";
-import { centsToInput, fmt, parseAmountToCents, Sheet } from "./ui";
+import { centsToInput, ConfirmSheet, fmt, isTouch, parseAmountToCents, Sheet, SwipeRow } from "./ui";
 
 function linkOf(raw: string): string | null {
   const v = raw.trim();
@@ -21,7 +20,7 @@ function Ring({ pct, done }: { pct: number; done: boolean }) {
   const r = 24;
   const c = 2 * Math.PI * r;
   return (
-    <span className="relative flex h-[52px] w-[52px] shrink-0 items-center justify-center">
+    <span className="pointer-events-none relative flex h-[52px] w-[52px] shrink-0 items-center justify-center">
       <svg viewBox="0 0 58 58" width="52" height="52" className="absolute inset-0" aria-hidden>
         <circle cx="29" cy="29" r={r} fill="none" strokeWidth="5" className="goal-ring-track" />
         <circle cx="29" cy="29" r={r} fill="none" strokeWidth="5" strokeLinecap="round" className="goal-ring-fill" strokeDasharray={`${c * pct} ${c}`} transform="rotate(-90 29 29)" />
@@ -35,13 +34,13 @@ const dayLabel = (iso: string) => new Intl.DateTimeFormat("it-IT", { day: "numer
 const payLabel = (tx: Tx, accounts: BankAccount[]) =>
   accountOf(tx) === "contanti" ? "Contanti" : accounts.length > 1 ? (accounts.find((a) => a.id === bankIdOf(tx))?.name ?? "Conto") : "Conto";
 
-function GoalRow({ goal, hidden, onClick, bought }: { goal: Goal; hidden: boolean; onClick: () => void; bought?: string }) {
+function GoalRow({ goal, hidden, onClick, onDelete, bought }: { goal: Goal; hidden: boolean; onClick: () => void; onDelete: () => void; bought?: string }) {
   const pct = goal.targetCents > 0 ? Math.min(1, goal.savedCents / goal.targetCents) : 0;
   const left = Math.max(0, goal.targetCents - goal.savedCents);
   const done = left === 0 && goal.targetCents > 0;
   const link = goal.url ? linkOf(goal.url) : null;
   return (
-    <li className="relative flex items-center gap-3 px-3.5 py-3">
+    <SwipeRow className="flex items-center gap-3 px-3.5 py-3" onDelete={onDelete}>
       <button type="button" onClick={onClick} aria-label={`Modifica ${goal.name}`} className="goal-hit absolute inset-0" />
       <Ring pct={pct} done={done} />
       <span className="pointer-events-none relative min-w-0 flex-1">
@@ -63,7 +62,7 @@ function GoalRow({ goal, hidden, onClick, bought }: { goal: Goal; hidden: boolea
           <FitAmount text={fmt(left, hidden)} base={18} min={11} className="font-display max-w-full font-semibold tabular-nums" />
         </span>
       )}
-    </li>
+    </SwipeRow>
   );
 }
 
@@ -154,7 +153,7 @@ function GoalSheet({ goal, onSave, onDelete, onClose, buy }: { goal: Goal | null
           </label>
         </div>
         {buy}
-        {onDelete && (
+        {onDelete && !isTouch() && (
           <button type="button" onClick={onDelete} className="form-group mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--surface)] text-[15px] text-[var(--expense)]">
             <Trash2 size={16} aria-hidden /> Elimina obiettivo
           </button>
@@ -212,52 +211,51 @@ export function PiggyView({
     update((l) => ({ ...l, goals: l.goals.some((x) => x.id === g.id) ? l.goals.map((x) => (x.id === g.id ? g : x)) : [...l.goals, g] }));
     setGoal(null);
   };
-  const deleteGoal = (id: string) => {
+  const [askDelete, setAskDelete] = useState<Goal | null>(null);
+  const deleteGoal = (id: string, withTx = false) => {
     const now = Date.now();
-    update((l) => ({ ...l, goals: l.goals.map((x) => (x.id === id ? { ...x, deleted: true, updatedAt: now } : x)) }));
+    update((l) => {
+      const g = l.goals.find((x) => x.id === id);
+      return {
+        ...l,
+        goals: l.goals.map((x) => (x.id === id ? { ...x, deleted: true, updatedAt: now } : x)),
+        transactions: withTx && g?.boughtTxId ? l.transactions.map((t) => (t.id === g.boughtTxId ? { ...t, deleted: true, updatedAt: now } : t)) : l.transactions,
+      };
+    });
+    setAskDelete(null);
     setGoal(null);
   };
 
   return (
     <div className="mx-auto max-w-xl space-y-3">
-      <section aria-label="Obiettivi" className="card hero overflow-hidden py-3 pl-2 pr-4">
-        <div className="flex items-center gap-2">
-          <Doodle kind="piggy" size={84} className="hero-art shrink-0" />
-          <div className="min-w-0 flex-1">
-            <h2 className="flex items-center gap-1.5 text-[20px] font-semibold leading-tight">
-              Obiettivi
-              <button type="button" onClick={() => setHidden((v) => !v)} aria-pressed={hidden} aria-label={hidden ? "Mostra gli importi" : "Nascondi gli importi"} className="icon-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface-alt)]">
-                {hidden ? <EyeOff size={14} aria-hidden /> : <Eye size={14} aria-hidden />}
-              </button>
-            </h2>
-            <p className="mt-0.5 text-sm text-[var(--dim)]">{goals.length === 0 ? "Cosa vuoi comprare?" : [`${open} in corso`, reached ? `${reached} ${reached === 1 ? "raggiunto" : "raggiunti"}` : "", bought.length ? `${bought.length} ${bought.length === 1 ? "acquistato" : "acquistati"}` : ""].filter(Boolean).join(" · ")}</p>
-          </div>
-          <button type="button" onClick={() => setGoal("new")} data-tour="nuovo-obiettivo" aria-label="Nuovo obiettivo" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--tint-ink)] shadow-sm">
-            <Plus size={22} aria-hidden />
-          </button>
-        </div>
-      </section>
+      <NewCard
+        doodle="piggy"
+        title="Nuovo obiettivo"
+        lines={goals.length === 0 ? ["Cosa vuoi comprare?"] : [[open ? `${open} in corso` : "", reached ? `${reached} ${reached === 1 ? "raggiunto" : "raggiunti"}` : "", bought.length ? `${bought.length} ${bought.length === 1 ? "acquistato" : "acquistati"}` : ""].filter(Boolean).join(" · ")]}
+        tour="nuovo-obiettivo"
+        onClick={() => setGoal("new")}
+      />
       {active.length > 0 && (
         <section aria-label="In corso">
-          <h3 className="group-title mb-1.5 mt-4 px-4">In corso</h3>
+          <GroupHead label="In corso" eye={{ hidden, setHidden }} />
           <ul className="card divide-y divide-[var(--border)] overflow-hidden">
-            {active.map((g) => <GoalRow key={g.id} goal={g} hidden={hidden} onClick={() => setGoal(g)} />)}
+            {active.map((g) => <GoalRow key={g.id} goal={g} hidden={hidden} onClick={() => setGoal(g)} onDelete={() => setAskDelete(g)} />)}
           </ul>
         </section>
       )}
       {done.length > 0 && (
         <section aria-label="Raggiunti">
-          <h3 className="group-title mb-1.5 mt-4 px-4">Raggiunti</h3>
+          <GroupHead label="Raggiunti" eye={active.length ? undefined : { hidden, setHidden }} />
           <ul className="card divide-y divide-[var(--border)] overflow-hidden">
-            {done.map((g) => <GoalRow key={g.id} goal={g} hidden={hidden} onClick={() => setGoal(g)} />)}
+            {done.map((g) => <GoalRow key={g.id} goal={g} hidden={hidden} onClick={() => setGoal(g)} onDelete={() => setAskDelete(g)} />)}
           </ul>
         </section>
       )}
       {bought.length > 0 && (
         <section aria-label="Acquistati">
-          <h3 className="group-title mb-1.5 mt-4 px-4">Acquistati</h3>
+          <GroupHead label="Acquistati" eye={active.length || done.length ? undefined : { hidden, setHidden }} />
           <ul className="card divide-y divide-[var(--border)] overflow-hidden">
-            {bought.map((g) => { const t = txOf(g)!; return <GoalRow key={g.id} goal={g} hidden={hidden} onClick={() => setGoal(g)} bought={`Acquistato il ${dayLabel(t.date)} · ${payLabel(t, accounts)}`} />; })}
+            {bought.map((g) => { const t = txOf(g)!; return <GoalRow key={g.id} goal={g} hidden={hidden} onClick={() => setGoal(g)} onDelete={() => setAskDelete(g)} bought={`Acquistato il ${dayLabel(t.date)} · ${payLabel(t, accounts)}`} />; })}
           </ul>
         </section>
       )}
@@ -266,11 +264,28 @@ export function PiggyView({
         <GoalSheet
           goal={goal === "new" ? null : goal}
           onClose={() => setGoal(null)}
-          onDelete={goal === "new" ? null : () => deleteGoal(goal.id)}
+          onDelete={goal === "new" ? null : () => setAskDelete(goal)}
           onSave={saveGoal}
           buy={goal !== "new" && isDone(goal) ? <BuyBox accounts={accounts} boughtTx={txOf(goal)} hidden={hidden} onBuy={(a, id, d) => buyGoal(goal, a, id, d)} onUnbuy={() => unbuyGoal(goal)} /> : undefined}
         />
       )}
+      {askDelete && (() => {
+        const t = txOf(askDelete);
+        return (
+          <ConfirmSheet
+            title={`Eliminare ${askDelete.name}?`}
+            options={
+              t
+                ? [
+                    { label: "Elimina obiettivo e uscita", hint: "L'uscita sparisce anche dal conto o dai contanti e dallo storico", danger: true, onClick: () => deleteGoal(askDelete.id, true) },
+                    { label: "Elimina solo l'obiettivo", hint: "L'uscita resta nello storico", onClick: () => deleteGoal(askDelete.id, false) },
+                  ]
+                : [{ label: "Elimina", danger: true, onClick: () => deleteGoal(askDelete.id) }]
+            }
+            onClose={() => setAskDelete(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

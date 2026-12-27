@@ -1,6 +1,6 @@
 import { DRAWINGS } from "./drawings";
 
-export type DoodleKind = "wallet" | "cash" | "piggy" | "calendar" | "empty" | "cloud" | "book" | "shield" | "bin" | "key";
+export type DoodleKind = "wallet" | "cash" | "piggy" | "calendar" | "empty" | "cloud" | "book" | "shield" | "bin" | "key" | "suitcase" | "travel";
 
 const ROLE: Record<string, string> = {
   P: "var(--dw-paper)",
@@ -26,7 +26,7 @@ export function Doodle({ kind, className = "", size = 120 }: { kind: DoodleKind;
   return <Traced name={kind} width={size} height={Math.round(size * 0.75)} className={`doodle dw ${className}`} />;
 }
 
-type NavKind = "conto" | "contanti" | "salvadanaio" | "impostazioni";
+type NavKind = "conto" | "contanti" | "salvadanaio" | "viaggi" | "impostazioni";
 
 export function NavIcon({ kind, size = 24 }: { kind: NavKind; size?: number }) {
   return <Traced name={`nav-${kind}`} width={Math.round(size * 1.15)} height={size} className="nav-icon-svg" color />;

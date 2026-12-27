@@ -4,6 +4,11 @@ import { shiftDay } from "./finance";
 import { todayLocal, type MoneyKind } from "./ledger";
 import { isTouch } from "./ui";
 
+export const TRIP_CATEGORIES: Record<MoneyKind, string[]> = {
+  entrata: ["Rimborso", "Altro"],
+  spesa: ["Alloggio", "Trasporti", "Cibo", "Svago", "Shopping", "Altro"],
+};
+
 export const DEFAULT_CATEGORIES: Record<MoneyKind, string[]> = {
   entrata: ["Stipendio", "Rimborsi"],
   spesa: ["Spesa", "Casa", "Trasporti", "Salute", "Svago", "Abbigliamento"],

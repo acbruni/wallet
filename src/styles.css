@@ -67,6 +67,7 @@ html {
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
+html[data-platform="ios"][data-display="app"] { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
 body {
   margin: 0;
   min-height: 100vh;
@@ -407,7 +408,6 @@ html[data-platform="android"] h1, html[data-platform="android"] h2, html[data-pl
 }
 
 .settings-icon { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 82%, white), var(--accent)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25); }
-.settings-row + .settings-row .settings-label { border-top: 1px solid var(--border); }
 
 html[data-platform="android"] .settings-icon { background: var(--accent-soft); color: var(--accent); box-shadow: none; border-radius: 999px; }
 html[data-platform="android"] .stat { box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -584,7 +584,6 @@ html:root { --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent); -
   --surface-alt: color-mix(in srgb, var(--tint-ink) 9%, transparent);
   --accent: var(--tint-ink);
   --income: color-mix(in srgb, var(--tint-ink) 85%, transparent);
-  --doodle-fill: var(--tint);
   background: var(--tint);
   border-color: transparent;
   color: var(--tint-ink);
@@ -600,7 +599,7 @@ html:root { --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent); -
 .dot { width: 20px; height: 20px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08); }
 .dot-wrap { padding: 2px; border-radius: 999px; border: 2px solid transparent; }
 .dot-wrap[aria-pressed="true"] { border-color: var(--text); }
-.empty-doodle { color: var(--dim); opacity: 0.6; --doodle-fill: var(--surface); }
+.empty-doodle { color: var(--dim); opacity: 0.6; }
 
 @media (prefers-color-scheme: dark) {
   :root { --tint: #36513f; --tint-ink: #e6f3eb; --accent: #9fd6bb; --on-accent: #133022; }
@@ -768,9 +767,31 @@ html[data-colore="grigio"] { --sk-fill: #e3e5e7; --sk-ink: #2b3035; --sk-accent:
   --dw-line: var(--sk-ink);
   --dw-shade: color-mix(in srgb, var(--sk-fill) 72%, var(--sk-accent));
   --dw-paper: color-mix(in srgb, var(--sk-fill) 12%, #ffffff);
-  --dw-spark: color-mix(in srgb, var(--sk-fill) 45%, var(--sk-accent));
   user-select: none;
 }
 .empty-doodle.dw { opacity: .8; }
 @media (prefers-color-scheme: dark) { .dw { --dw-line: color-mix(in srgb, var(--sk-fill) 88%, #ffffff); } }
 .mascot.dw { transform-origin: 50% 90%; animation: mascot-bob 1.2s ease-in-out 2; }
+
+.new-card { transition: transform 0.12s ease; }
+.new-card:active { transform: scale(0.985); }
+
+.swipe-row { position: relative; overflow: hidden; }
+.swipe-face { position: relative; touch-action: pan-y; }
+.swipe-row.swiping .swipe-face { background: var(--surface); }
+.swipe-under { position: absolute; inset: 0 auto 0 0; display: none; align-items: center; justify-content: center; gap: 0.35rem; font-size: 14px; font-weight: 600; background: var(--expense); color: var(--on-expense); }
+.swipe-row.swiping .swipe-under { display: flex; }
+
+:root { --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); }
+.intro-top { min-height: 46dvh; padding-top: calc(env(safe-area-inset-top) + 1.5rem); background: var(--tint); color: var(--tint-ink); border-radius: 0 0 40px 40px; }
+.code-cell { display: flex; flex: 1 1 0; max-width: 44px; height: 54px; align-items: center; justify-content: center; border: 1.5px solid var(--border); border-radius: 14px; background: var(--surface); font-size: 24px; font-weight: 700; }
+.code-cell-on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+.code-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; text-transform: uppercase; caret-color: transparent; }
+.code-wrong { animation: code-shake 0.36s ease-in-out; }
+.code-wrong .code-cell { border-color: var(--expense); }
+@keyframes code-shake { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+@media (prefers-reduced-motion: reduce) { .code-wrong { animation: none; } }
+
+.intro-compact { min-height: 0; }
+@media (max-height: 640px) { .intro-top { min-height: 0; } }
+@media (max-width: 374px) { .look-icon { display: none; } }

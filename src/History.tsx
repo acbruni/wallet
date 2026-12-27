@@ -1,16 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Doodle } from "./Doodle";
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, ChevronDown, ChevronRight, History as HistoryIcon, Pencil, Repeat, Search, Trash2 } from "lucide-react";
 import { accountOf, type Ledger, type Tx } from "./ledger";
 import { inScope, liveTx, signed, type Scope } from "./finance";
-import { dayLabel, fmt, fmtSigned, monthLabel, monthName } from "./ui";
+import { ConfirmSheet, dayLabel, fmt, isTouch, fmtSigned, monthLabel, monthName, SwipeRow } from "./ui";
 
 export type RowActions = {
   onEdit: (tx: Tx) => void;
   onDelete: (tx: Tx) => void;
-  onDeleteRule: (ruleId: string) => void;
-  activeRule: (ruleId: string) => boolean;
 };
 
 function txTitle(tx: Tx): string {
@@ -36,17 +34,16 @@ function TxRow({
   showMonth?: boolean;
 }) {
   const [confirm, setConfirm] = useState(false);
-  useEffect(() => {
-    if (!open) setConfirm(false);
-  }, [open]);
+  const touch = isTouch();
   const transfer = tx.kind === "trasferimento";
   const v = transfer && scope === "tutto" ? 0 : signed(tx, scope);
   const positive = v > 0;
   const color = hidden ? "var(--dim)" : transfer && scope === "tutto" ? "var(--dim)" : positive ? "var(--income)" : "var(--expense)";
   const cash = accountOf(tx) === "contanti" && !transfer;
   return (
-    <li className="px-4 py-2.5" data-tour="movimento">
-      <button type="button" onClick={onToggle} aria-expanded={open} className="row-btn flex w-full items-center gap-3 text-left">
+    <>
+    <SwipeRow className="px-4 py-2.5" data-tour="movimento" onDelete={() => setConfirm(true)}>
+      <button type="button" onClick={touch ? () => actions.onEdit(tx) : onToggle} aria-expanded={touch ? undefined : open} className="row-btn flex w-full items-center gap-3 text-left">
         <span
           aria-hidden
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
@@ -83,42 +80,32 @@ function TxRow({
           {hidden ? fmt(0, true) : transfer && scope === "tutto" ? fmt(tx.amountCents, false) : `${positive ? "+" : "−"}${fmt(Math.abs(v), false)}`}
         </span>
       </button>
-      {open && !confirm && (
+      {open && !touch && (
         <div className="mt-2 flex flex-wrap gap-1.5 pl-12">
           <button type="button" className="btn !py-1.5 text-sm" onClick={() => actions.onEdit(tx)}><Pencil size={14} aria-hidden /> Modifica</button>
           <button type="button" className="btn !py-1.5 text-sm text-[var(--expense)]" onClick={() => setConfirm(true)}><Trash2 size={14} aria-hidden /> Elimina</button>
         </div>
       )}
-      {open && confirm && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 pl-12">
-          {tx.ruleId && actions.activeRule(tx.ruleId) ? (
-            <>
-              <span className="w-full text-sm">Eliminare solo questo o tutto l'abbonamento?</span>
-              <button type="button" className="btn !py-1.5 text-sm" onClick={() => actions.onDelete(tx)}>Solo questo</button>
-              <button type="button" className="btn btn-danger !py-1.5 text-sm" onClick={() => actions.onDeleteRule(tx.ruleId!)}>Tutto l'abbonamento</button>
-              <button type="button" className="btn !py-1.5 text-sm" onClick={() => setConfirm(false)}>No</button>
-            </>
-          ) : (
-            <>
-              <span className="text-sm">Eliminare questo movimento?</span>
-              <button type="button" className="btn btn-danger !py-1.5 text-sm" onClick={() => actions.onDelete(tx)}>Sì, elimina</button>
-              <button type="button" className="btn !py-1.5 text-sm" onClick={() => setConfirm(false)}>No</button>
-            </>
-          )}
-        </div>
-      )}
-    </li>
+    </SwipeRow>
+    {confirm && (
+      <ConfirmSheet
+        title="Eliminare questo movimento?"
+        text={[txTitle(tx), dayLabel(tx.date), tx.note, hidden ? "" : fmt(tx.amountCents, false)].filter(Boolean).join(" · ")}
+        options={[{ label: "Elimina", danger: true, onClick: () => { setConfirm(false); actions.onDelete(tx); } }]}
+        onClose={() => setConfirm(false)}
+      />
+    )}
+    </>
   );
 }
 
-function MonthDetail({ list, scope, hidden, actions, month }: { list: Tx[]; scope: Scope; hidden: boolean; actions: RowActions; month: string }) {
+export function MonthDetail({ list, scope, hidden, actions, month, label, noFilter = false }: { list: Tx[]; scope: Scope; hidden: boolean; actions: RowActions; month: string; label?: string; noFilter?: boolean }) {
   const [filter, setFilter] = useState<"tutte" | "entrate" | "uscite">("tutte");
   const [openRow, setOpenRow] = useState<string | null>(null);
   const wrap: RowActions = {
     ...actions,
     onDelete: (tx) => { actions.onDelete(tx); setOpenRow(null); },
     onEdit: (tx) => { actions.onEdit(tx); setOpenRow(null); },
-    onDeleteRule: (id) => { actions.onDeleteRule(id); setOpenRow(null); },
   };
   const expenses = list.filter((t) => t.kind === "spesa");
   const totalExp = expenses.reduce((s, t) => s + t.amountCents, 0);
@@ -133,7 +120,7 @@ function MonthDetail({ list, scope, hidden, actions, month }: { list: Tx[]; scop
   return (
     <div className="border-t border-[var(--border)] px-3 pb-3 pt-3">
       {breakdown.length > 0 && (
-        <section aria-label={`Spese di ${monthLabel(month)} per categoria`} className="rounded-[18px] bg-[var(--bg)] p-4">
+        <section aria-label={`Spese di ${label ?? monthLabel(month)} per categoria`} className="rounded-[18px] bg-[var(--bg)] p-4">
           <h4 className="text-sm font-semibold">Dove sono andati i soldi</h4>
           <ul className="mt-3 space-y-3">
             {breakdown.map(([cat, cents]) => {
@@ -155,13 +142,13 @@ function MonthDetail({ list, scope, hidden, actions, month }: { list: Tx[]; scop
       )}
       <div className="mt-3 flex items-center justify-between gap-2 px-1">
         <h4 className="text-sm font-semibold">{list.length} {list.length === 1 ? "movimento" : "movimenti"}</h4>
-        <div className="flex gap-1" role="group" aria-label="Filtra per tipo">
+        {!noFilter && <div className="flex gap-1" role="group" aria-label="Filtra per tipo">
           {([["tutte", "Tutti"], ["entrate", "Entrate"], ["uscite", "Uscite"]] as const).map(([v, label]) => (
             <button key={v} type="button" aria-pressed={filter === v} onClick={() => setFilter(v)} className="filter-chip rounded-full px-3 py-1 text-xs font-medium" style={filter === v ? { background: "var(--text)", color: "var(--bg)" } : { background: "var(--surface-alt)", color: "var(--text)" }}>
               {label}
             </button>
           ))}
-        </div>
+        </div>}
       </div>
       {shown.length === 0 ? (
         <p className="mt-3 px-1 text-sm text-[var(--dim)]">Nessun movimento con questo filtro.</p>
@@ -304,7 +291,6 @@ export function HistoryPage({ ledger, scope, year, onYear, hidden, monthKey, act
     ...actions,
     onDelete: (tx) => { actions.onDelete(tx); setOpenRow(null); },
     onEdit: (tx) => { actions.onEdit(tx); setOpenRow(null); },
-    onDeleteRule: (id) => { actions.onDeleteRule(id); setOpenRow(null); },
   };
   if (year) {
     const y = years.find((x) => x.year === year);

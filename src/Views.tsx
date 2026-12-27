@@ -4,9 +4,9 @@ import { balanceAt, liveRules, liveTx, monthlyCost, monthsFor, nextDateOf } from
 import { Doodle, NavIcon, type DoodleKind } from "./Doodle";
 import { HistoryLink, MonthCard, type RowActions } from "./History";
 import { accountIdOf, accountOf, activeBankAccounts, formatIban, todayLocal, type Account, type BankAccount, type Ledger, type MoneyKind, type Rule } from "./ledger";
-import { fmt, monthName } from "./ui";
+import { fmt, monthName, SwipeRow } from "./ui";
 
-export type Tab = "conto" | "contanti" | "salvadanaio";
+export type Tab = "conto" | "contanti" | "salvadanaio" | "viaggi";
 
 export type ViewProps = {
   ledger: Ledger;
@@ -17,6 +17,7 @@ export type ViewProps = {
   focusMonth: string | null;
   onAdd: (kind: MoneyKind, account: Account, accountId?: string) => void;
   onRule: (rule: Rule | null, accountId?: string) => void;
+  onDeleteRule: (rule: Rule) => void;
   onHistory: (scope: string) => void;
 };
 
@@ -39,7 +40,7 @@ function EyeButton({ hidden, setHidden, small = false }: { hidden: boolean; setH
   );
 }
 
-function Hero({ label, cents, hidden, setHidden, doodle, sub, children }: { label: string; cents: number; hidden: boolean; setHidden: ViewProps["setHidden"]; doodle: DoodleKind; sub?: ReactNode; children?: ReactNode }) {
+export function Hero({ label, cents, hidden, setHidden, doodle, sub, children }: { label: string; cents: number; hidden: boolean; setHidden: ViewProps["setHidden"]; doodle: DoodleKind; sub?: ReactNode; children?: ReactNode }) {
   return (
     <section aria-label={label} data-tour="saldo" className="card hero overflow-hidden px-5 pb-5 pt-4">
       <div className="flex items-center gap-4">
@@ -97,7 +98,7 @@ function IbanRow({ iban, name }: { iban: string; name: string }) {
   );
 }
 
-function Stat({ label, cents, hidden, tone, icon }: { label: string; cents: number; hidden: boolean; tone: "in" | "out" | "neutral"; icon: ReactNode }) {
+export function Stat({ label, cents, hidden, tone, icon }: { label: string; cents: number; hidden: boolean; tone: "in" | "out" | "neutral"; icon: ReactNode }) {
   const bg = tone === "in" ? "var(--income-soft)" : tone === "out" ? "var(--expense-soft)" : "var(--surface-alt)";
   const fg = tone === "in" ? "var(--income)" : tone === "out" ? "var(--expense)" : "var(--dim)";
   return (
@@ -120,7 +121,31 @@ function CardTitle({ icon, title, action }: { icon: ReactNode; title: string; ac
   );
 }
 
-function AddCard({ title, onClick, flush = false }: { title: string; onClick: () => void; flush?: boolean }) {
+export function GroupHead({ label, eye }: { label: string; eye?: Pick<ViewProps, "hidden" | "setHidden"> }) {
+  return (
+    <div className={`flex items-center justify-between pl-4 pr-1 ${eye ? "mb-1 mt-3" : "mb-1.5 mt-4"}`}>
+      <h3 className="group-title">{label}</h3>
+      {eye && <EyeButton hidden={eye.hidden} setHidden={eye.setHidden} small />}
+    </div>
+  );
+}
+
+export function NewCard({ doodle, title, lines, tour, onClick }: { doodle: DoodleKind; title: string; lines: string[]; tour: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} data-tour={tour} className="card hero new-card flex w-full items-center gap-2 overflow-hidden py-3 pl-2 pr-4 text-left">
+      <Doodle kind={doodle} size={84} className="hero-art shrink-0" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[20px] font-semibold leading-tight">{title}</span>
+        {lines.map((l) => <span key={l} className="mt-0.5 block text-sm text-[var(--dim)]">{l}</span>)}
+      </span>
+      <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--tint-ink)] shadow-sm">
+        <Plus size={22} />
+      </span>
+    </button>
+  );
+}
+
+export function AddCard({ title, onClick, flush = false }: { title: string; onClick: () => void; flush?: boolean }) {
   return (
     <button type="button" onClick={onClick} data-tour="aggiungi" className={`card add-card ${flush ? "" : "mb-3"} flex w-full items-center gap-3 px-4 py-3.5 text-left`}>
       <span
@@ -153,11 +178,10 @@ function PageLayout({ side, main }: { side: ReactNode; main: ReactNode }) {
   );
 }
 
-function RuleRow({ rule, hidden, onClick }: { rule: Rule; hidden: boolean; onClick: () => void }) {
-  const next = nextDateOf(rule);
+function RuleRow({ rule, next, hidden, onClick, onDelete }: { rule: Rule; next: string | null; hidden: boolean; onClick: () => void; onDelete: () => void }) {
   const when = rule.every === "anno" ? "ogni anno" : "ogni mese";
   return (
-    <li>
+    <SwipeRow onDelete={onDelete}>
       <button type="button" onClick={onClick} className="row-btn flex w-full items-center gap-3 px-4 py-2.5 text-left">
         <span
           aria-hidden
@@ -177,7 +201,7 @@ function RuleRow({ rule, hidden, onClick }: { rule: Rule; hidden: boolean; onCli
           {next && <span className="block text-[12px] text-[var(--dim)]">prossimo {shortDate(next)}</span>}
         </span>
       </button>
-    </li>
+    </SwipeRow>
   );
 }
 
@@ -190,7 +214,7 @@ function AccountContent({ p, account, single }: { p: ViewProps; account: BankAcc
     () =>
       liveRules(ledger)
         .filter((r) => r.active && r.kind === "spesa" && accountIdOf(r) === account.id)
-        .sort((a, b) => (nextDateOf(a) ?? "9").localeCompare(nextDateOf(b) ?? "9")),
+        .sort((a, b) => (nextDateOf(a, ledger.transactions) ?? "9").localeCompare(nextDateOf(b, ledger.transactions) ?? "9")),
     [ledger, account.id],
   );
   const monthlyOut = rules.reduce((s, r) => s + monthlyCost(r), 0);
@@ -213,7 +237,7 @@ function AccountContent({ p, account, single }: { p: ViewProps; account: BankAcc
             </div>
             {rules.length > 0 && (
               <ul className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
-                {rules.map((r) => <RuleRow key={r.id} rule={r} hidden={hidden} onClick={() => p.onRule(r)} />)}
+                {rules.map((r) => <RuleRow key={r.id} rule={r} next={nextDateOf(r, ledger.transactions)} hidden={hidden} onClick={() => p.onRule(r)} onDelete={() => p.onDeleteRule(r)} />)}
               </ul>
             )}
           </section>
@@ -330,6 +354,7 @@ export const TABS: { id: Tab; label: string; icon: (s: number) => ReactNode }[] 
   { id: "conto", label: "Conto", icon: (s) => <NavIcon kind="conto" size={s} /> },
   { id: "contanti", label: "Contanti", icon: (s) => <NavIcon kind="contanti" size={s} /> },
   { id: "salvadanaio", label: "Salvadanaio", icon: (s) => <NavIcon kind="salvadanaio" size={s} /> },
+  { id: "viaggi", label: "Viaggi", icon: (s) => <NavIcon kind="viaggi" size={s} /> },
 ];
 
 export function FitAmount({ text, base, min = 14, className = "", style }: { text: string; base: number; min?: number; className?: string; style?: CSSProperties }) {

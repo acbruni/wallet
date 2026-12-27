@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, CloudOff } from "lucide-react";
 import { Coins } from "./Doodle";
-import { haptic, nudgeLayout } from "./platform";
+import { haptic } from "./platform";
 
 type Phase = "idle" | "updating" | "offline" | "latest";
 
@@ -60,12 +60,11 @@ export function PullToRefresh({ onSync }: { onSync?: () => Promise<unknown> }) {
   const icon = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    nudgeLayout();
-    const onShow = () => nudgeLayout();
-    window.addEventListener("pageshow", onShow);
     const main = document.querySelector("main");
     const root = document.documentElement;
     let startY: number | null = null;
+    let startX = 0;
+    let locked = false;
     let pull = 0;
     let frame = 0;
     let armed = false;
@@ -93,11 +92,22 @@ export function PullToRefresh({ onSync }: { onSync?: () => Promise<unknown> }) {
     const onStart = (e: TouchEvent) => {
       const ok = !busy && window.scrollY <= 0 && e.touches.length === 1 && !document.querySelector("[role=dialog]");
       startY = ok ? e.touches[0]!.clientY : null;
+      startX = e.touches[0]?.clientX ?? 0;
+      locked = false;
       armed = false;
     };
     const onMove = (e: TouchEvent) => {
       if (startY === null) return;
       const d = e.touches[0]!.clientY - startY;
+      if (!locked) {
+        const side = Math.abs(e.touches[0]!.clientX - startX);
+        if (Math.max(side, Math.abs(d)) < 10) return;
+        if (d <= 0 || side > d * 0.6) {
+          startY = null;
+          return;
+        }
+        locked = true;
+      }
       const v = d > 0 && window.scrollY <= 0 ? Math.min(MAX, d * 0.5) : 0;
       if (v > 0 && !root.classList.contains("pulling")) {
         root.classList.add("pulling");
@@ -159,10 +169,7 @@ export function PullToRefresh({ onSync }: { onSync?: () => Promise<unknown> }) {
           paint(0, true);
           setPhase("idle");
           busy = false;
-          window.setTimeout(() => {
-            settle();
-            nudgeLayout();
-          }, 400);
+          window.setTimeout(settle, 400);
         }, 900);
       })();
     };
@@ -174,7 +181,6 @@ export function PullToRefresh({ onSync }: { onSync?: () => Promise<unknown> }) {
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
-      window.removeEventListener("pageshow", onShow);
       window.removeEventListener("touchstart", onStart);
       window.removeEventListener("touchmove", onMove);
       window.removeEventListener("touchend", onEnd);

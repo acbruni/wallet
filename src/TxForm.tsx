@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { AmountInput, CategoryRows, DateRow, DEFAULT_CATEGORIES, FormHeader, NEW_CATEGORY, SelectRow, TextRow, withUsed } from "./formParts";
+import { AmountInput, CategoryRows, DateRow, DEFAULT_CATEGORIES, FormHeader, NEW_CATEGORY, SelectRow, TextRow, TRIP_CATEGORIES, withUsed } from "./formParts";
 import { accountIdOf, accountOf, DEFAULT_ACCOUNT_ID, todayLocal, type Account, type BankAccount, type MoneyKind, type Tx } from "./ledger";
 import { centsToInput, parseAmountToCents, Segmented, Sheet } from "./ui";
 
@@ -11,6 +11,9 @@ export type TxDraft = {
   category: string;
   date: string;
   note: string;
+  tripId?: string;
+  tripCategory?: string;
+  tripNote?: string;
 };
 
 export function TxForm({
@@ -20,6 +23,7 @@ export function TxForm({
   initialAccountId,
   accounts,
   usedCategories,
+  trip,
   onSave,
   onClose,
 }: {
@@ -29,6 +33,7 @@ export function TxForm({
   initialAccountId?: string;
   accounts: BankAccount[];
   usedCategories: Record<MoneyKind, string[]>;
+  trip?: { id: string; name: string; used: Record<MoneyKind, string[]> };
   onSave: (draft: TxDraft) => void;
   onClose: () => void;
 }) {
@@ -39,20 +44,21 @@ export function TxForm({
     editing && accountOf(editing) === "conto" ? accountIdOf(editing) : (initialAccountId ?? accounts[0]?.id ?? DEFAULT_ACCOUNT_ID),
   );
   const [amount, setAmount] = useState(editing ? centsToInput(editing.amountCents) : "");
-  const [category, setCategory] = useState(editing?.category ?? DEFAULT_CATEGORIES[startKind][0]!);
+  const defaults = trip ? TRIP_CATEGORIES : DEFAULT_CATEGORIES;
+  const [category, setCategory] = useState((trip ? editing?.tripCategory : editing?.category) ?? defaults[startKind][0]!);
   const [newCat, setNewCat] = useState("");
   const [date, setDate] = useState(editing?.date ?? todayLocal());
-  const [note, setNote] = useState(editing?.note ?? "");
+  const [note, setNote] = useState((trip ? editing?.tripNote : editing?.note) ?? "");
   const [error, setError] = useState("");
 
   const categories = useMemo(
-    () => withUsed(DEFAULT_CATEGORIES[kind], usedCategories[kind], editing?.kind === kind ? editing.category : undefined),
-    [kind, usedCategories, editing],
+    () => withUsed(defaults[kind], (trip ? trip.used : usedCategories)[kind], editing?.kind === kind ? (trip ? editing.tripCategory : editing.category) : undefined),
+    [kind, usedCategories, editing, trip, defaults],
   );
 
   const changeKind = (k: MoneyKind) => {
     setKind(k);
-    setCategory(DEFAULT_CATEGORIES[k][0]!);
+    setCategory(defaults[k][0]!);
   };
 
   const income = kind === "entrata";
@@ -66,15 +72,9 @@ export function TxForm({
     if (cents === null) return setError("Inserisci un importo valido, per esempio 12,50.");
     const cat = (addingCat ? newCat : category).trim().slice(0, 40);
     if (!cat) return setError("Scrivi il nome della nuova categoria.");
-    onSave({
-      kind,
-      account,
-      accountId: account === "conto" ? accountId : undefined,
-      amountCents: cents,
-      category: cat,
-      date,
-      note: note.trim().slice(0, 200),
-    });
+    const base = { kind, account, accountId: account === "conto" ? accountId : undefined, amountCents: cents, date };
+    if (trip) onSave({ ...base, category: "Viaggio", note: trip.name, tripId: trip.id, tripCategory: cat, tripNote: note.trim().slice(0, 200) });
+    else onSave({ ...base, category: cat, note: note.trim().slice(0, 200) });
   };
 
   const title = editing ? "Modifica movimento" : "Nuovo movimento";
@@ -89,7 +89,7 @@ export function TxForm({
       header={<FormHeader title={title} onCancel={onClose} onConfirm={() => submit()} confirmLabel={editing ? "Salva" : "Aggiungi"} canConfirm={canSave} color={accent} />}
     >
       <form onSubmit={submit} className="pt-2">
-        <Segmented
+        {!trip && <Segmented
           label="Tipo di movimento"
           value={kind}
           onChange={changeKind}
@@ -97,7 +97,7 @@ export function TxForm({
             { value: "spesa", label: "Uscita", activeBg: "var(--expense)", activeFg: "var(--on-expense)" },
             { value: "entrata", label: "Entrata", activeBg: "var(--accent)", activeFg: "var(--on-accent)" },
           ]}
-        />
+        />}
         <AmountInput value={amount} onChange={(v) => { setAmount(v); setError(""); }} color={accent} />
         <div className="form-group mt-3 divide-y divide-[var(--border)] overflow-hidden rounded-2xl bg-[var(--surface)]">
           <CategoryRows categories={categories} category={category} onCategory={(v) => { setCategory(v); setError(""); }} newCat={newCat} onNewCat={setNewCat} />
@@ -121,6 +121,7 @@ export function TxForm({
           <DateRow label="Data" value={date} onChange={setDate} />
           <TextRow label="Nota" value={note} onChange={setNote} placeholder="Facoltativa" maxLength={200} />
         </div>
+        {trip && <p className="mt-2 px-4 text-[13px] text-[var(--dim)]">Viaggio: {trip.name}</p>}
         {error && <p role="alert" className="mt-2 px-1 text-sm text-[var(--expense)]">{error}</p>}
         <button type="submit" className="sr-only">{editing ? "Salva" : "Aggiungi"}</button>
       </form>

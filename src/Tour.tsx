@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { isTouch } from "./ui";
 import { Mascot } from "./Doodle";
 import { currentPlatform, isMac, standalone } from "./platform";
 
@@ -33,17 +34,19 @@ function steps(): Step[] {
     { title: "Il modulo del movimento", text: "Scegli se è un'uscita o un'entrata, scrivi l'importo e indica categoria e data. Per questa prova chiudo io il modulo, senza salvare nulla.", mood: "festa", leave: closeSheet },
     { route: "conto", target: '[data-tour="abbonamenti"]', title: "Gli abbonamenti", text: "Le spese che si ripetono, come affitto o streaming, si inseriscono una volta sola: Wallet le registra da solo a ogni scadenza. Con il + ne aggiungi uno.", mood: "indica" },
     { route: "conto", target: '[data-tour="mese"]', click: '[data-tour="mese"] button[aria-expanded]', title: "Il mese in corso", text: "Qui trovi il riepilogo del mese: dove sono andati i soldi e l'elenco dei movimenti.", hint: "Tocca il mese per aprirlo.", mood: "indica" },
-    { route: "conto", target: '[data-tour="mese"] [data-tour="movimento"]', optional: true, title: "Modificare un movimento", text: "Toccando un movimento compaiono Modifica ed Elimina, per correggerlo o cancellarlo. Se una spesa l'hai pagata in contanti, nel modulo scegli Contanti alla voce Pagato con.", mood: "indica" },
+    { route: "conto", target: '[data-tour="mese"] [data-tour="movimento"]', optional: true, title: "Modificare un movimento", text: `${isTouch() ? "Tocca un movimento per modificarlo. Per eliminarlo scorrilo verso destra e tocca Elimina: vale anche per abbonamenti, obiettivi e viaggi." : "Cliccando un movimento compaiono Modifica ed Elimina."} Se una spesa l'hai pagata in contanti, nel modulo scegli Contanti alla voce Pagato con.`, mood: "indica" },
     { route: "conto", target: '[data-tour="storico"]', click: '[data-tour="storico"]', title: "Lo Storico", text: "I mesi passati sono raccolti nello Storico.", hint: "Tocca Storico per aprirlo.", mood: "indica" },
     { target: '[data-tour="cerca"]', title: "Cercare un movimento", text: "Da qui cerchi qualsiasi movimento per categoria, nota o data, anche nel mese in corso. Sotto trovi gli anni: toccandone uno si aprono i suoi mesi.", mood: "indica" },
     { target: 'a.nav-tab[href="#/contanti"]', click: 'a.nav-tab[href="#/contanti"]', title: "I contanti", text: "Passiamo ai contanti.", hint: "Tocca Contanti nel menu.", mood: "indica" },
     { route: "contanti", target: '[data-tour="saldo"]', title: "Il saldo dei contanti", text: "Qui vedi quanti contanti hai e le entrate e le uscite del mese.", mood: "indica" },
     { target: 'a.nav-tab[href="#/salvadanaio"]', click: 'a.nav-tab[href="#/salvadanaio"]', title: "Il Salvadanaio", text: "Qui tieni traccia di ciò per cui stai risparmiando.", hint: "Tocca Salvadanaio nel menu.", mood: "indica" },
-    { route: "salvadanaio", target: '[data-tour="nuovo-obiettivo"]', title: "Gli obiettivi", text: "Con il + crei un obiettivo: cosa vuoi comprare, quanto costa e quanto hai già messo da parte. Puoi aggiungere anche il link del prodotto. Poi tocca l'obiettivo per aggiornare quanto hai risparmiato e, una volta raggiunto, segnarlo come acquistato.", mood: "indica" },
+    { route: "salvadanaio", target: '[data-tour="nuovo-obiettivo"]', title: "Gli obiettivi", text: "Tocca Nuovo obiettivo per crearne uno: cosa vuoi comprare, quanto costa e quanto hai già messo da parte. Puoi aggiungere anche il link del prodotto. Poi tocca l'obiettivo per aggiornare quanto hai risparmiato e, una volta raggiunto, segnarlo come acquistato.", mood: "indica" },
+    { target: 'a.nav-tab[href="#/viaggi"]', click: 'a.nav-tab[href="#/viaggi"]', title: "I viaggi", text: "Poi ci sono i viaggi.", hint: "Tocca Viaggi nel menu.", mood: "indica" },
+    { route: "viaggi", target: '[data-tour="nuovo-viaggio"]', title: "Un nuovo viaggio", text: "Tocca Nuovo viaggio e indica luogo e date. Nella scheda del viaggio aggiungi le spese come al solito: si scalano dal conto o dai contanti con cui paghi e lì vedi per cosa hai speso. Finito il viaggio, lo ritrovi tra i Conclusi.", mood: "indica" },
     { target: 'a.nav-tab[href="#/impostazioni"]', click: 'a.nav-tab[href="#/impostazioni"]', title: "Le Impostazioni", text: "Manca l'ultima sezione.", hint: "Tocca Impostazioni nel menu.", mood: "indica" },
     { route: "impostazioni", target: '[data-tour="sync"]', title: "La sincronizzazione", text: "Se colleghi GitHub ritrovi i tuoi dati su telefono, tablet e computer. È gratuito e i dati restano in una tua repository privata.", mood: "indica" },
     { route: "impostazioni", target: '[data-tour="aspetto"]', title: "Colore e tema", text: "Scegli il colore dell'app e il tema chiaro, scuro o automatico, che segue il dispositivo.", mood: "festa" },
-    { route: "impostazioni", target: '[data-tour="saldi"]', title: "I saldi iniziali", text: "Qui indichi quanto avevi sul conto e in contanti all'inizio: da lì partono i calcoli. Aprendo un conto puoi salvarne l'IBAN per condividerlo dalla pagina Conto, e con Aggiungi conto ne gestisci più di uno.", mood: "indica" },
+    { route: "impostazioni", target: '[data-tour="saldi"]', title: "I saldi iniziali", text: "Qui indichi quanto avevi sul conto e in contanti all'inizio: da lì partono i calcoli. Aprendo un conto puoi salvarne l'IBAN per condividerlo dalla pagina Conto e con Aggiungi conto ne gestisci più di uno.", mood: "indica" },
     { route: "impostazioni", target: '[data-tour="dati"]', title: "Le altre impostazioni", text: "Qui esporti i movimenti in CSV, fai un backup completo o importi i dati. Più in basso ci sono la guida Come si usa, la Privacy e Cancella tutto.", mood: "indica" },
     { title: "Installare Wallet", text: installText(), mood: "indica" },
     { title: "Il tour è finito", text: "Ora sai come usare Wallet. Puoi rivedere il tour quando vuoi da Impostazioni › Tour dell'app.", mood: "festa" },
@@ -67,6 +70,8 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
   const [box, setBox] = useState<Box | null>(null);
   const bubble = useRef<HTMLDivElement>(null);
   const [bh, setBh] = useState(0);
+  const [, redraw] = useState(0);
+  const advancing = useRef(false);
   const step = list[i] ?? list[0]!;
 
   const next = () => {
@@ -80,8 +85,10 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
   };
 
   useEffect(() => {
+    advancing.current = false;
     if (step.route && location.hash !== `#/${step.route}`) go(step.route);
     setBox(null);
+    let missing = 0;
     let el: HTMLElement | null = null;
     let tries = 0;
     let timer = 0;
@@ -89,9 +96,15 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
     let radius = 14;
     const measure = () => {
       frame = 0;
+      if (advancing.current) return;
+      if (step.route && location.hash !== `#/${step.route}`) go(step.route);
       if (!el || !el.isConnected || el.getBoundingClientRect().width === 0) {
         el = find(step.target);
-        if (!el) return;
+        if (!el) {
+          if (++missing > 5) setI((v) => (v === i ? Math.min(v + 1, list.length - 1) : v));
+          return;
+        }
+        missing = 0;
         radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 14;
       }
       const r = el.getBoundingClientRect();
@@ -99,10 +112,11 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
       const n = { x: Math.round(r.left - pad), y: Math.round(r.top - pad), w: Math.round(r.width + pad * 2), h: Math.round(r.height + pad * 2), r: Math.min(radius + pad, 40) };
       setBox((b) => (b && b.x === n.x && b.y === n.y && b.w === n.w && b.h === n.h ? b : n));
     };
+    const onResize = () => { redraw((n) => n + 1); schedule(); };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
     const look = () => {
       if (!step.target) return;
-      if (step.route && location.hash !== `#/${step.route}`) { timer = window.setTimeout(look, 60); return; }
+      if (step.route && location.hash !== `#/${step.route}`) go(step.route);
       el = find(step.target);
       if (!el) {
         tries++;
@@ -119,13 +133,13 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
     };
     look();
     window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
+    window.addEventListener("resize", onResize);
     return () => {
       window.clearTimeout(timer);
       window.clearInterval(timer);
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
+      window.removeEventListener("resize", onResize);
     };
   }, [i]);
 
@@ -133,7 +147,10 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
     if (!step.click) return;
     const onClick = (e: MouseEvent) => {
       const el = find(step.click);
-      if (el && e.target instanceof Node && el.contains(e.target)) window.setTimeout(() => setI((v) => (v === i ? v + 1 : v)), 350);
+      if (el && e.target instanceof Node && el.contains(e.target) && !advancing.current) {
+        advancing.current = true;
+        window.setTimeout(() => setI((v) => (v === i ? v + 1 : v)), 350);
+      }
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
@@ -153,13 +170,16 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
 
   const vw = window.innerWidth;
   const vh = window.innerHeight;
+  const root = getComputedStyle(document.documentElement);
+  const minTop = 12 + (parseFloat(root.getPropertyValue("--safe-top")) || 0);
+  const maxBottom = vh - 12 - (parseFloat(root.getPropertyValue("--safe-bottom")) || 0);
   const width = Math.min(360, vw - 24);
   let top = vh / 2 - bh / 2;
   let left = (vw - width) / 2;
   if (box) {
     const below = box.y + box.h + 12;
     const above = box.y - 12 - bh;
-    top = below + bh < vh - 12 ? below : above > 12 ? above : Math.max(12, vh - bh - 12);
+    top = below + bh < maxBottom ? below : above > minTop ? above : Math.max(minTop, maxBottom - bh);
     left = Math.min(Math.max(12, box.x + box.w / 2 - width / 2), vw - width - 12);
   }
   const waiting = !!step.target && !box;
@@ -193,7 +213,7 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
             {step.hint && <p className="mt-1.5 text-[13px] font-semibold text-[var(--accent)]">{step.hint}</p>}
             <div className="mt-3 flex items-center gap-2">
               <button type="button" onClick={() => { closeSheet(); onClose(); }} className="rounded-full px-2 py-1.5 text-[13px] font-medium text-[var(--dim)]">Esci</button>
-              <span className="flex-1 text-center text-[12px] tabular-nums text-[var(--dim)]">{i + 1} di {list.length}</span>
+              <span className="flex-1 whitespace-nowrap text-center text-[12px] tabular-nums text-[var(--dim)]">{i + 1} di {list.length}</span>
               {i > 0 && !step.click && <button type="button" onClick={back} className="rounded-full px-3 py-1.5 text-[13px] font-medium">Indietro</button>}
               {!step.click && (
                 <button type="button" onClick={next} className="tour-next rounded-full px-4 py-1.5 text-[13px] font-semibold">
