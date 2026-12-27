@@ -40,6 +40,7 @@ export type BankAccount = {
   name: string;
   initialBalanceCents: number;
   initialBalanceUpdatedAt: number;
+  iban?: string;
   createdAt: number;
   updatedAt: number;
   deleted?: boolean;
@@ -51,6 +52,7 @@ export type Goal = {
   targetCents: number;
   savedCents: number;
   url?: string;
+  boughtTxId?: string;
   createdAt: number;
   updatedAt: number;
   deleted?: boolean;
@@ -78,7 +80,10 @@ export type Ledger = {
   accounts: BankAccount[];
   goals: Goal[];
   clearedAt?: number;
+  prefs?: Prefs;
 };
+
+type Prefs = { colore: string; tema: string; updatedAt: number };
 
 export const emptyLedger = (): Ledger => ({
   version: 2,
@@ -193,6 +198,7 @@ export function mergeLedgers(a: Ledger, b: Ledger): Ledger {
     rules: mergeById(a.rules, b.rules).filter((r) => r.updatedAt > clearedAt),
     accounts: mergeById(a.accounts ?? [], b.accounts ?? []).filter((x) => x.updatedAt > clearedAt),
     goals: mergeById(a.goals ?? [], b.goals ?? []).filter((g) => g.updatedAt > clearedAt),
+    prefs: [(b.prefs?.updatedAt ?? 0) > (a.prefs?.updatedAt ?? 0) ? b.prefs : a.prefs].find((p) => p && p.updatedAt > clearedAt),
   };
 }
 
@@ -211,6 +217,7 @@ export function serializeLedger(l: Ledger): string {
     `  "initialCashCents": ${l.initialCashCents},`,
     `  "initialCashUpdatedAt": ${l.initialCashUpdatedAt},`,
     `  "clearedAt": ${l.clearedAt ?? 0},`,
+    ...(l.prefs ? [`  "prefs": ${JSON.stringify({ colore: l.prefs.colore, tema: l.prefs.tema, updatedAt: l.prefs.updatedAt })},`] : []),
     `  "goals": [${goals.length ? "\n" + goals.map((g) => "    " + JSON.stringify(g)).join(",\n") + "\n  " : ""}],`,
     `  "rules": [${rules.length ? "\n" + rules.map((r) => "    " + JSON.stringify(r)).join(",\n") + "\n  " : ""}],`,
     `  "accounts": [${accounts.length ? "\n" + accounts.map((a) => "    " + JSON.stringify(a)).join(",\n") + "\n  " : ""}],`,
@@ -245,11 +252,17 @@ export function parseLedger(raw: unknown): Ledger {
     transactions: txs.filter(isTx),
     rules: rules.filter(isRule),
     goals: (Array.isArray(obj.goals) ? obj.goals : []).filter(isGoal),
+    prefs: isPrefs(obj.prefs) ? { colore: obj.prefs.colore, tema: obj.prefs.tema, updatedAt: obj.prefs.updatedAt } : undefined,
     accounts:
       accounts.length > 0
         ? accounts
         : [defaultBankAccount(Number(obj.initialBalanceCents) || 0, Number(obj.initialBalanceUpdatedAt) || 0)],
   };
+}
+
+function isPrefs(p: unknown): p is Prefs {
+  const x = p as Prefs;
+  return !!x && typeof x.colore === "string" && x.colore.length < 20 && typeof x.tema === "string" && x.tema.length < 20 && typeof x.updatedAt === "number";
 }
 
 function isGoal(g: unknown): g is Goal {
@@ -258,7 +271,8 @@ function isGoal(g: unknown): g is Goal {
     !!x && typeof x.id === "string" && typeof x.name === "string" &&
     Number.isInteger(x.targetCents) && Number.isInteger(x.savedCents) &&
     typeof x.createdAt === "number" && typeof x.updatedAt === "number" &&
-    (x.url === undefined || typeof x.url === "string")
+    (x.url === undefined || typeof x.url === "string") &&
+    (x.boughtTxId === undefined || typeof x.boughtTxId === "string")
   );
 }
 
@@ -267,8 +281,23 @@ function isBankAccount(a: unknown): a is BankAccount {
   return (
     !!x && typeof x.id === "string" && typeof x.name === "string" &&
     Number.isInteger(x.initialBalanceCents) && typeof x.initialBalanceUpdatedAt === "number" &&
-    typeof x.createdAt === "number" && typeof x.updatedAt === "number"
+    typeof x.createdAt === "number" && typeof x.updatedAt === "number" &&
+    (x.iban === undefined || (typeof x.iban === "string" && x.iban.length <= 34))
   );
+}
+
+export const normalizeIban = (v: string) => v.replace(/^IBAN/i, "").replace(/[^0-9a-z]/gi, "").toUpperCase();
+export const formatIban = (v: string) => normalizeIban(v).replace(/(.{4})(?=.)/g, "$1 ");
+export function isValidIban(v: string) {
+  const s = normalizeIban(v);
+  if (!/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/.test(s)) return false;
+  const r = s.slice(4) + s.slice(0, 4);
+  let m = 0;
+  for (const ch of r) {
+    const n = ch >= "A" ? String(ch.charCodeAt(0) - 55) : ch;
+    for (const d of n) m = (m * 10 + Number(d)) % 97;
+  }
+  return m === 1;
 }
 
 function isTx(t: unknown): t is Tx {

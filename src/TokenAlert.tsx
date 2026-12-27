@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { KeyRound } from "lucide-react";
+import { Doodle } from "./Doodle";
 import { tokenExpiry } from "./github";
 import { Sheet } from "./ui";
 import type { SyncStatus } from "./useLedger";
@@ -45,10 +45,8 @@ export function TokenAlert({ status, active, onRenew }: { status: SyncStatus; ac
   return (
     <Sheet title={expired ? "Token scaduto" : "Token in scadenza"} onClose={close} center>
       <div className="pb-2 pt-1 text-center text-[15px]">
-        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full" style={{ background: expired ? "var(--expense-soft)" : "var(--accent-soft)", color: expired ? "var(--expense)" : "var(--accent)" }}>
-          <KeyRound size={26} aria-hidden />
-        </span>
-        <p className="mt-4 text-[17px] font-semibold">{expired ? "Il token di GitHub è scaduto" : `Il token di GitHub scade tra ${days === 1 ? "1 giorno" : `${days} giorni`}`}</p>
+        <Doodle kind="key" size={104} className="mx-auto block" />
+        <p className="mt-2 text-[17px] font-semibold">{expired ? "Il token di GitHub è scaduto" : `Il token di GitHub scade tra ${days === 1 ? "1 giorno" : `${days} giorni`}`}</p>
         <p className="mt-2 text-[var(--dim)]">
           {expired
             ? "La sincronizzazione è in pausa. I dati restano su questo dispositivo: crea un nuovo token e incollalo per riprendere."

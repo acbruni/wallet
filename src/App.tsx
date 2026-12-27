@@ -1,21 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, Cloud, CloudOff, LoaderCircle, Search, Settings, TriangleAlert } from "lucide-react";
+import { ChevronLeft, Cloud, CloudOff, LoaderCircle, TriangleAlert } from "lucide-react";
 import { RuleForm, TransferForm, type RuleDraft, type TransferDraft } from "./Forms";
+import { Doodle, NavIcon } from "./Doodle";
 import { liveTx } from "./finance";
-import { TxRow, type RowActions } from "./History";
+import { HistoryPage, type RowActions } from "./History";
 import { accountIdOf, accountOf, activeBankAccounts, bankIdOf, dayInMonth, todayLocal, uid, type Account, type MoneyKind, type Rule, type Tx } from "./ledger";
-import { haptic, standalone } from "./platform";
+import { applyIcons, haptic, standalone } from "./platform";
+import { adoptPrefs } from "./palette";
 import { PiggyView } from "./Piggy";
 import { PullToRefresh } from "./PullToRefresh";
 import { SETTINGS_TITLE, SettingsView, type SettingsPage } from "./Settings";
 import { TokenAlert } from "./TokenAlert";
+import { Tour } from "./Tour";
 import { TxForm, type TxDraft } from "./TxForm";
-import { fmtSigned, Sheet } from "./ui";
+import { Sheet } from "./ui";
 import { useLedger, type SyncStatus } from "./useLedger";
 import { AccountView, CashView, TABS, type Tab, type ViewProps } from "./Views";
 
 type Section = Tab | "impostazioni";
-type Route = { tab: Section; sub: SettingsPage };
+type Route = { tab: Section; sub: SettingsPage; history?: string; year?: string };
 
 const PAGE_TITLE: Record<Section, string> = {
   conto: "Conto",
@@ -25,12 +28,15 @@ const PAGE_TITLE: Record<Section, string> = {
 };
 
 const readRoute = (): Route => {
-  const [head = "", sub = "", arg = ""] = location.hash.replace(/^#\/?/, "").split("/");
+  const [head = "", sub = "", arg = "", extra = ""] = location.hash.replace(/^#\/?/, "").split("/");
   if (head === "impostazioni") {
     if (sub === "conto" && arg) return { tab: "impostazioni", sub: `conto/${arg}` as SettingsPage };
     return { tab: "impostazioni", sub: (sub in SETTINGS_TITLE ? sub : null) as SettingsPage };
   }
-  return { tab: TABS.find((t) => t.id === head)?.id ?? "conto", sub: null };
+  const t = TABS.find((x) => x.id === head)?.id ?? "conto";
+  if (t === "contanti" && sub === "storico") return { tab: t, sub: null, history: "contanti", year: /^\d{4}$/.test(arg) ? arg : undefined };
+  if (t === "conto" && sub === "storico") return { tab: t, sub: null, history: arg || "conto-1", year: /^\d{4}$/.test(extra) ? extra : undefined };
+  return { tab: t, sub: null };
 };
 
 const settingsTitle = (sub: SettingsPage): string =>
@@ -55,13 +61,19 @@ type Modal =
 
 export function App() {
   const { ledger, update, config, setConfig, status, syncNow, deleteAll, monthKey } = useLedger();
+  const prefsAt = ledger.prefs?.updatedAt ?? 0;
+  useEffect(() => {
+    if (ledger.prefs && adoptPrefs(ledger.prefs)) {
+      applyIcons();
+      window.dispatchEvent(new Event("ees-aspetto"));
+    }
+  }, [prefsAt]);
   const [route, setRoute] = useState<Route>(readRoute);
-  const { tab, sub } = route;
+  const { tab, sub, history: historyScope, year: historyYear } = route;
   const [hidden, setHidden] = useState(true);
   const [modal, setModal] = useState<Modal>(null);
-  const [query, setQuery] = useState("");
-  const [openRow, setOpenRow] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
+  const [tour, setTour] = useState(false);
   const [welcome, setWelcome] = useState(() => {
     try {
       return !config && ledger.transactions.length === 0 && !localStorage.getItem("ees.welcome");
@@ -124,7 +136,11 @@ export function App() {
       const k = e.key.toLowerCase();
       if (k === "n") { e.preventDefault(); openAdd("spesa"); }
       else if (k === "e") { e.preventDefault(); openAdd("entrata"); }
-      else if (k === "/") { e.preventDefault(); go("impostazioni/cerca"); }
+      else if (k === "/") {
+        e.preventDefault();
+        go(tab === "contanti" ? "contanti/storico" : `conto/storico/${activeBankAccounts(ledger)[0]?.id ?? "conto-1"}`);
+        window.setTimeout(() => document.querySelector<HTMLInputElement>('input[type="search"]')?.focus(), 80);
+      }
       else if (k === "h") setHidden((v) => !v);
       else if (["1", "2", "3"].includes(k)) go(TABS[Number(k) - 1]!.id);
     };
@@ -255,20 +271,8 @@ export function App() {
     focusMonth: focus,
     onAdd: openAdd,
     onRule: (rule, accountId) => setModal({ type: "rule", editing: rule, accountId }),
+    onHistory: (scope) => go(scope === "contanti" ? "contanti/storico" : `conto/storico/${scope}`),
   };
-
-  const searchResults = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    return rows
-      .filter((t) =>
-        `${t.category} ${t.note} ${t.date} ${accountOf(t)} ${accounts.find((a) => a.id === accountIdOf(t))?.name ?? ""}`
-          .toLowerCase()
-          .includes(q),
-      )
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .slice(0, 150);
-  }, [rows, query, accounts]);
 
   const sync = syncInfo(status);
   const onSync = () => (config ? void syncNow() : go("impostazioni/github"));
@@ -278,21 +282,16 @@ export function App() {
       <div className="top-fade pointer-events-none fixed inset-x-0 top-0 z-20" aria-hidden />
       <div className="header-fade pointer-events-none fixed inset-x-0 top-0 z-20 h-[calc(env(safe-area-inset-top)+4.75rem)]" aria-hidden />
       <header className="appbar sticky top-[max(0.5rem,env(safe-area-inset-top))] z-30 mx-3 mt-[max(0.5rem,env(safe-area-inset-top))] flex items-center gap-2 sm:mx-auto sm:max-w-xl lg:max-w-6xl lg:gap-3">
-        <a href="#/conto" onClick={(e) => { e.preventDefault(); go("conto"); }} aria-label="Wallet" className="brand logo-bubble flex h-[3.6rem] w-[3.6rem] shrink-0 items-center justify-center rounded-full">
-          <picture>
-            <source srcSet="./logo-dark.png" media="(prefers-color-scheme: dark)" />
-            <img src="./logo.png" alt="" className="h-11 w-11 rounded-full" />
-          </picture>
-        </a>
         <div className="topbar flex min-w-0 flex-1 items-center gap-1 rounded-full p-1.5 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:pl-5">
           <span className="brand-name hidden text-[18px] font-semibold tracking-tight lg:block">Wallet</span>
           <nav aria-label="Sezioni" className="top-nav flex min-w-0 flex-1 items-center justify-between gap-0.5 lg:flex-none lg:justify-center lg:gap-1">
-            {[...TABS.map((t) => ({ id: t.id as Section, label: t.label, icon: t.icon })), { id: "impostazioni" as Section, label: "Impostazioni", icon: (n: number) => <Settings size={n} aria-hidden /> }].map((t) => (
+            {[...TABS.map((t) => ({ id: t.id as Section, label: t.label, icon: t.icon })), { id: "impostazioni" as Section, label: "Impostazioni", icon: (n: number) => <NavIcon kind="impostazioni" size={n} /> }].map((t) => (
               <a
                 key={t.id}
                 href={`#/${t.id}`}
                 onClick={(e) => { e.preventDefault(); haptic(6); go(t.id); }}
                 aria-current={tab === t.id ? "page" : undefined}
+                aria-label={t.label}
                 className="nav-tab"
               >
                 <span className="nav-icon relative">
@@ -316,31 +315,41 @@ export function App() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl px-4 pb-[calc(env(safe-area-inset-bottom)+3rem)] pt-5 lg:px-8 lg:pb-12 lg:pt-6">
-        <div className="page-head mb-4 px-1 text-center">
+      <main className="mx-auto w-full max-w-6xl px-4 pb-[calc(env(safe-area-inset-bottom)+3rem)] pt-4 lg:px-8 lg:pb-12 lg:pt-6">
+        <div className="page-head mb-3 px-1 text-center">
           <div className="min-w-0">
+            {historyScope && (
+              <a href={`#/${tab}`} onClick={(e) => { e.preventDefault(); history.length > 1 ? history.back() : go(tab); }} className="mb-1 hidden items-center text-left text-[16px] text-[var(--accent)] lg:flex">
+                <ChevronLeft size={20} aria-hidden /> {historyYear ? "Storico" : PAGE_TITLE[tab]}
+              </a>
+            )}
             {sub && (
-              <a href="#/impostazioni" onClick={(e) => { e.preventDefault(); history.length > 1 ? history.back() : go("impostazioni"); }} className="mb-1 flex items-center text-left text-[16px] text-[var(--accent)]">
+              <a href="#/impostazioni" onClick={(e) => { e.preventDefault(); history.length > 1 ? history.back() : go("impostazioni"); }} className="mb-1 hidden items-center text-left text-[16px] text-[var(--accent)] lg:flex">
                 <ChevronLeft size={20} aria-hidden /> Impostazioni
               </a>
             )}
-            <a href="#/conto" onClick={(e) => { e.preventDefault(); go("conto"); }} aria-label="Wallet" className="page-logo logo-bubble mx-auto mb-3 h-[4.25rem] w-[4.25rem] items-center justify-center rounded-full">
-              <picture>
-                <source srcSet="./logo-dark.png" media="(prefers-color-scheme: dark)" />
-                <img src="./logo.png" alt="" className="h-[3.25rem] w-[3.25rem] rounded-full" />
-              </picture>
-            </a>
-            <h1 className="font-display text-[30px] font-bold leading-tight tracking-tight">
-              {sub ? settingsTitle(sub) : pageTitle}
+            <h1 className="page-title font-display relative mx-auto inline-block text-[32px] font-bold leading-tight tracking-tight">
+              {historyScope ? (historyYear ?? "Storico") : sub ? settingsTitle(sub) : pageTitle}
             </h1>
           </div>
         </div>
 
-        <div key={`${tab}/${sub ?? ""}`} className="view">
-          {tab === "conto" && <AccountView {...viewProps} />}
-          {tab === "contanti" && <CashView {...viewProps} />}
+        <div key={`${tab}/${sub ?? ""}/${historyScope ?? ""}/${historyYear ?? ""}`} className="view">
+          {historyScope && (
+            <HistoryPage
+              ledger={ledger}
+              scope={historyScope}
+              year={historyYear ?? null}
+              onYear={(y) => go(historyScope === "contanti" ? `contanti/storico/${y}` : `conto/storico/${historyScope}/${y}`)}
+              hidden={hidden}
+              monthKey={monthKey}
+              actions={actions}
+            />
+          )}
+          {!historyScope && tab === "conto" && <AccountView {...viewProps} />}
+          {!historyScope && tab === "contanti" && <CashView {...viewProps} />}
           {tab === "salvadanaio" && <PiggyView ledger={ledger} update={update} hidden={hidden} setHidden={setHidden} />}
-          {tab === "impostazioni" && sub !== "cerca" && (
+          {tab === "impostazioni" && (
             <SettingsView
               page={sub}
               open={(p) => go(p ? `impostazioni/${p}` : "impostazioni")}
@@ -352,61 +361,22 @@ export function App() {
               syncNow={() => void syncNow()}
               onDeleteAll={deleteAll}
               hidden={hidden}
+              onTour={() => { setModal(null); setTour(true); }}
             />
-          )}
-          {tab === "impostazioni" && sub === "cerca" && (
-            <div className="mx-auto max-w-2xl">
-              <label className="relative block">
-                <span className="sr-only">Cerca in tutti i movimenti</span>
-                <Search size={17} aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
-                <input
-                  autoFocus
-                  type="search"
-                  enterKeyHint="search"
-                  placeholder="Categoria, nota o data"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="field !rounded-full !pl-10"
-                />
-              </label>
-              {query.trim() !== "" && searchResults.length === 0 && <p className="mt-6 text-center text-sm text-[var(--dim)]">Nessun movimento trovato.</p>}
-              {searchResults.length > 0 && (
-                <>
-                  <p className="mt-3 px-1 text-xs text-[var(--dim)]">
-                    {searchResults.length} risultati · {fmtSigned(searchResults.reduce((s, t) => s + (t.kind === "entrata" ? t.amountCents : t.kind === "spesa" ? -t.amountCents : 0), 0), hidden)}
-                  </p>
-                  <ul className="card mt-2 divide-y divide-[var(--border)]">
-                    {searchResults.map((tx) => (
-                      <TxRow
-                        key={tx.id}
-                        tx={tx}
-                        scope="tutto"
-                        hidden={hidden}
-                        showMonth
-                        open={openRow === tx.id}
-                        onToggle={() => setOpenRow((c) => (c === tx.id ? null : tx.id))}
-                        actions={actions}
-                      />
-                    ))}
-                  </ul>
-                </>
-              )}
-            </div>
           )}
         </div>
       </main>
 
       {standalone && <PullToRefresh onSync={config ? syncNow : undefined} />}
 
-      <TokenAlert status={status} active={!!config && !welcome && !modal && !(tab === "impostazioni" && sub === "github")} onRenew={() => go("impostazioni/github")} />
+      {tour && <Tour go={go} onClose={() => setTour(false)} />}
+
+      <TokenAlert status={status} active={!!config && !welcome && !modal && !tour && !(tab === "impostazioni" && sub === "github")} onRenew={() => go("impostazioni/github")} />
 
       {welcome && (
         <Sheet title="Benvenuto in Wallet" onClose={() => closeWelcome(false)}>
           <div className="pb-2 pt-1 text-[15px]">
-            <picture>
-              <source srcSet="./apple-touch-icon-light.png" media="(prefers-color-scheme: light)" />
-              <img src="./apple-touch-icon.png" alt="" className="mx-auto h-16 w-16 rounded-[16px]" />
-            </picture>
+            <Doodle kind="wallet" size={110} className="mx-auto block" />
             <p className="mt-4 text-center font-semibold">Dove salvare i movimenti?</p>
             <button type="button" onClick={() => closeWelcome(false)} className="mt-2 flex w-full items-start gap-3 rounded-2xl bg-[var(--bg)] p-4 text-left">
               <CloudOff size={20} aria-hidden className="mt-0.5 shrink-0 text-[var(--dim)]" />

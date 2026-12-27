@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import qrcode from "qrcode-generator";
 import {
+  ClipboardPaste,
   ArrowLeftRight,
   Banknote,
   CalendarClock,
@@ -22,6 +23,9 @@ import {
   Landmark,
   LogOut,
   Pencil,
+  Palette,
+  Sparkles,
+  SunMoon,
   Plus,
   QrCode,
   RefreshCw,
@@ -34,6 +38,7 @@ import {
   Target,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import {
   DEFAULT_BRANCH,
@@ -47,7 +52,10 @@ import {
   type SyncConfig,
 } from "./github";
 import { overwrite, selectAll } from "./formParts";
-import { accountIdOf, accountOf, activeBankAccounts, bankIdOf, mergeLedgers, parseCsv, parseLedger, serializeLedger, uid, type BankAccount, type Ledger, type Tx } from "./ledger";
+import { Doodle, type DoodleKind } from "./Doodle";
+import { applyIcons } from "./platform";
+import { loadPalette, loadTheme, markPrefs, PALETTES, savePalette, saveTheme, THEMES, type PaletteId, type ThemeId } from "./palette";
+import { accountIdOf, accountOf, activeBankAccounts, bankIdOf, mergeLedgers, parseCsv, parseLedger, serializeLedger, uid, formatIban, isValidIban, normalizeIban, type BankAccount, type Ledger, type Tx } from "./ledger";
 import type { SyncStatus } from "./useLedger";
 import { QrScanner } from "./QrScanner";
 import { centsToInput, fmt, parseAmountToCents } from "./ui";
@@ -101,18 +109,21 @@ function buildCsv(l: Ledger): ExportFile {
   return { filename: `wallet-${new Date().toISOString().slice(0, 10)}.csv`, content: "﻿" + lines.join("\r\n"), mime: "text/csv;charset=utf-8" };
 }
 
-function Group({ title, children }: { title?: string; children: ReactNode }) {
+function Group({ title, tour, children }: { title?: string; tour?: string; children: ReactNode }) {
   return (
-    <section className="mt-7 first:mt-0">
+    <section data-tour={tour} className="mt-6 first:mt-0 [&:not(:has(.settings-row))]:hidden">
       {title && <h3 className="mb-2 px-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--dim)]">{title}</h3>}
       <div className="card settings-group overflow-hidden !rounded-[20px]">{children}</div>
     </section>
   );
 }
 
+const FindContext = createContext("");
+
 function Row({
   icon,
   label,
+  keys = "",
   value,
   onClick,
   href,
@@ -121,12 +132,15 @@ function Row({
 }: {
   icon: ReactNode;
   label: string;
+  keys?: string;
   value?: ReactNode;
   onClick?: () => void;
   href?: string;
   chevron?: boolean;
   danger?: boolean;
 }) {
+  const find = useContext(FindContext);
+  if (find && !`${label} ${keys}`.toLowerCase().includes(find)) return null;
   const inner = (
     <>
       <span className="settings-icon flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] text-white" style={danger ? { background: "var(--expense)", color: "var(--on-expense)" } : undefined} aria-hidden>
@@ -147,17 +161,68 @@ function Row({
   );
 }
 
-export type SettingsPage = null | "github" | "conto" | `conto/${string}` | "contanti" | "aiuto" | "privacy" | "cerca" | "cancella" | "nuovo-conto";
+export type SettingsPage = null | "github" | "conto" | `conto/${string}` | "contanti" | "aiuto" | "privacy" | "cancella" | "nuovo-conto";
 export const SETTINGS_TITLE: Record<string, string> = {
   github: "Account GitHub",
   conto: "Saldo iniziale",
   contanti: "Contanti iniziali",
   aiuto: "Come si usa",
   privacy: "Privacy",
-  cerca: "Cerca",
   cancella: "Cancella tutto",
   "nuovo-conto": "Nuovo conto",
 };
+
+function useAspetto<T>(load: () => T): [T, (v: T) => void] {
+  const [cur, setCur] = useState<T>(load);
+  useEffect(() => {
+    const on = () => setCur(load());
+    window.addEventListener("ees-aspetto", on);
+    return () => window.removeEventListener("ees-aspetto", on);
+  }, []);
+  return [cur, setCur];
+}
+
+function ColorRow({ onPick }: { onPick: () => void }) {
+  const [cur, setCur] = useAspetto<PaletteId>(loadPalette);
+  const find = useContext(FindContext);
+  if (find && !"colore tema aspetto pastello grigio".includes(find)) return null;
+  return (
+    <div className="settings-row flex items-center gap-3.5 pl-4">
+      <span className="settings-icon flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px]" aria-hidden><Palette size={17} /></span>
+      <div className="flex min-h-[64px] min-w-0 flex-1 items-center justify-between gap-2 pr-3">
+        <span className="text-[16px]">Colore</span>
+        <div className="aspect-ctl flex shrink-0 items-center justify-between" role="radiogroup" aria-label="Colore">
+          {PALETTES.map((p) => (
+            <button key={p.id} type="button" role="radio" aria-checked={cur === p.id} aria-pressed={cur === p.id} aria-label={p.name} title={p.name} onClick={() => { savePalette(p.id); setCur(p.id); onPick(); }} className="dot-wrap">
+              <span className="dot block" style={{ background: `light-dark(${p.light}, ${p.dark})` }} />
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ThemeRow({ onPick }: { onPick: () => void }) {
+  const [cur, setCur] = useAspetto<ThemeId>(loadTheme);
+  const find = useContext(FindContext);
+  if (find && !"tema chiaro scuro aspetto automatico notte".includes(find)) return null;
+  return (
+    <div className="settings-row flex items-center gap-3.5 pl-4">
+      <span className="settings-icon flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px]" aria-hidden><SunMoon size={17} /></span>
+      <div className="flex min-h-[64px] min-w-0 flex-1 items-center justify-between gap-2 pr-3">
+        <span className="text-[16px]">Tema</span>
+        <div className="aspect-ctl theme-seg flex shrink-0 items-center rounded-full p-0.5" role="radiogroup" aria-label="Tema">
+          {THEMES.map((t) => (
+            <button key={t.id} type="button" role="radio" aria-checked={cur === t.id} onClick={() => { saveTheme(t.id, applyIcons); setCur(t.id); onPick(); }} className="theme-opt flex-1 rounded-full px-1 py-1.5 text-center text-[13px] font-medium">
+              {t.name}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function SettingsView({
   page,
@@ -170,6 +235,7 @@ export function SettingsView({
   syncNow,
   onDeleteAll,
   hidden,
+  onTour,
 }: {
   page: SettingsPage;
   open: (p: SettingsPage) => void;
@@ -181,17 +247,24 @@ export function SettingsView({
   syncNow: () => void;
   onDeleteAll: () => Promise<boolean>;
   hidden: boolean;
+  onTour: () => void;
 }) {
   const [msg, setMsg] = useState("");
+  const [find, setFind] = useState("");
+  const syncAspetto = () => {
+    const at = Date.now();
+    markPrefs(at);
+    update((l) => ({ ...l, prefs: { colore: loadPalette(), tema: loadTheme(), updatedAt: at } }));
+  };
   const accounts = activeBankAccounts(ledger);
   const selectedAccountId = page?.startsWith("conto/") ? page.slice("conto/".length) : null;
   const selectedAccount = accounts.find((a) => a.id === selectedAccountId) ?? accounts[0]!;
-  const saveAccount = (account: BankAccount, name: string, cents: number) => {
+  const saveAccount = (account: BankAccount, name: string, cents: number, iban: string) => {
     const now = Date.now();
     update((l) => {
       const next = activeBankAccounts(l).map((a) =>
         a.id === account.id
-          ? { ...a, name: name.trim() || a.name, initialBalanceCents: cents, initialBalanceUpdatedAt: now, updatedAt: now }
+          ? { ...withIban(a, iban), name: name.trim() || a.name, initialBalanceCents: cents, initialBalanceUpdatedAt: now, updatedAt: now }
           : a.updatedAt > 0
             ? a
             : { ...a, updatedAt: now },
@@ -201,18 +274,18 @@ export function SettingsView({
     });
     setPage(null);
   };
-  const addAccount = (name: string, cents: number) => {
+  const addAccount = (name: string, cents: number, iban: string) => {
     const now = Date.now();
     update((l) => {
       const list = activeBankAccounts(l).map((a) => (a.updatedAt > 0 ? a : { ...a, updatedAt: now }));
-      const created: BankAccount = {
+      const created: BankAccount = withIban({
         id: uid(),
         name: name.trim() || `Conto ${list.length + 1}`,
         initialBalanceCents: cents,
         initialBalanceUpdatedAt: now,
         createdAt: now,
         updatedAt: now,
-      };
+      }, iban);
       const next = [...list, created];
       const first = next[0]!;
       return { ...l, accounts: next, initialBalanceCents: first.initialBalanceCents, initialBalanceUpdatedAt: first.initialBalanceUpdatedAt };
@@ -302,50 +375,54 @@ export function SettingsView({
     <div className="mx-auto max-w-xl">
       {page === null && (
         <div className="pb-4">
-          <button type="button" onClick={() => setPage("cerca")} className="card search-pill flex h-11 w-full items-center gap-2.5 !rounded-full px-4 text-left text-[16px] text-[var(--dim)]">
-            <Search size={18} aria-hidden /> Cerca movimenti
-          </button>
-
-          <button type="button" onClick={() => setPage("github")} className="card row-btn mt-5 flex w-full items-center gap-4 !rounded-[20px] p-4 text-left">
-            <picture className="shrink-0">
-              <source srcSet="./logo-dark.png" media="(prefers-color-scheme: dark)" />
-              <img src="./logo.png" alt="" className="h-14 w-14 rounded-full shadow-sm" />
-            </picture>
+          <label className="relative block">
+            <span className="sr-only">Cerca nelle impostazioni</span>
+            <Search size={17} aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
+            <input type="search" enterKeyHint="search" placeholder="Cerca nelle impostazioni" value={find} onChange={(e) => setFind(e.target.value)} className="field !rounded-full !pl-10" />
+          </label>
+          <FindContext.Provider value={find.trim().toLowerCase()}>
+          {find.trim() === "" && <button type="button" onClick={() => setPage("github")} className="card tinted row-btn mt-4 flex w-full items-center gap-3 !rounded-[22px] py-3 pl-3 pr-4 text-left">
+            <Doodle kind="cloud" size={72} className="shrink-0" />
             <span className="min-w-0 flex-1">
-              <span className="block text-[20px] font-bold tracking-tight">Wallet</span>
-              <span className="mt-0.5 flex items-center gap-1.5 truncate text-[14px]" style={{ color: status.state === "error" ? "var(--expense)" : config ? "var(--accent)" : "var(--dim)" }}>
+              <span className="block text-[22px] font-bold leading-tight tracking-tight">Wallet</span>
+              <span className="mt-1 flex items-center gap-1.5 truncate text-[14px]" style={{ color: status.state === "error" ? "var(--expense)" : config ? "var(--accent)" : "var(--dim)" }}>
                 {config ? <Cloud size={15} aria-hidden /> : <CloudOff size={15} aria-hidden />} {syncLine}
               </span>
             </span>
-            <ChevronRight size={18} aria-hidden className="shrink-0 text-[var(--dim)] opacity-70" />
-          </button>
+          </button>}
 
-          <Group title="Sincronizzazione">
-            <Row icon={<Cloud size={17} />} label="Account GitHub" value={config ? config.repo : "Non collegato"} onClick={() => setPage("github")} />
-            {config && <Row icon={<RefreshCw size={17} />} label="Sincronizza ora" value={syncValue} onClick={syncNow} chevron={false} />}
+          <Group title="Sincronizzazione" tour="sync">
+            <Row icon={<Cloud size={17} />} label="Account GitHub" keys="sincronizzazione token repository collega qr link" value={config ? config.repo : "Non collegato"} onClick={() => setPage("github")} />
+            {config && <Row icon={<RefreshCw size={17} />} label="Sincronizza ora" keys="sincronizzazione aggiorna" value={syncValue} onClick={syncNow} chevron={false} />}
           </Group>
-          <Group title="Saldi iniziali">
+          <Group title="Aspetto" tour="aspetto">
+            <ColorRow onPick={syncAspetto} />
+            <ThemeRow onPick={syncAspetto} />
+          </Group>
+          <Group title="Saldi iniziali" tour="saldi">
             {accounts.map((account) => (
               <Row
                 key={account.id}
                 icon={<Landmark size={17} />}
                 label={account.name}
+                keys="saldo iniziale conto rinomina iban"
                 value={fmt(account.initialBalanceCents, hidden)}
                 onClick={() => setPage(`conto/${account.id}`)}
               />
             ))}
-            <Row icon={<Banknote size={17} />} label="Contanti" value={fmt(ledger.initialCashCents, hidden)} onClick={() => setPage("contanti")} />
-            <Row icon={<Plus size={17} />} label="Aggiungi conto" onClick={() => setPage("nuovo-conto")} />
+            <Row icon={<Banknote size={17} />} label="Contanti" keys="saldo iniziale" value={fmt(ledger.initialCashCents, hidden)} onClick={() => setPage("contanti")} />
+            <Row icon={<Plus size={17} />} label="Aggiungi conto" keys="nuovo conto banca" onClick={() => setPage("nuovo-conto")} />
           </Group>
-          <Group title="Dati">
-            <Row icon={<Download size={17} />} label="Esporta CSV" chevron={false} onClick={() => void shareOrDownload(buildCsv(ledger))} />
+          <Group title="Dati" tour="dati">
+            <Row icon={<Download size={17} />} label="Esporta CSV" keys="dati esporta excel" chevron={false} onClick={() => void shareOrDownload(buildCsv(ledger))} />
             <Row
               icon={<FileJson size={17} />}
               label="Backup completo"
+              keys="dati salva copia json"
               chevron={false}
               onClick={() => void shareOrDownload({ filename: `wallet-backup-${new Date().toISOString().slice(0, 10)}.json`, content: serializeLedger(ledger), mime: "application/json" })}
             />
-            <Row icon={<Upload size={17} />} label="Importa" value="CSV o backup" chevron={false} onClick={() => fileRef.current?.click()} />
+            <Row icon={<Upload size={17} />} label="Importa" keys="dati ripristina csv backup" value="CSV o backup" chevron={false} onClick={() => fileRef.current?.click()} />
           </Group>
           {msg && <p role="status" className="mt-2 px-4 text-sm">{msg}</p>}
           <input
@@ -360,19 +437,18 @@ export function SettingsView({
             }}
           />
           <Group title="Informazioni">
-            <Row icon={<CircleHelp size={17} />} label="Come si usa" onClick={() => setPage("aiuto")} />
-            <Row icon={<ShieldCheck size={17} />} label="Privacy" onClick={() => setPage("privacy")} />
-            <Row icon={<Code size={17} />} label="Codice sorgente" href="https://github.com/acbruni/wallet" />
+            <Row icon={<Sparkles size={17} />} label="Tour dell'app" keys="guida aiuto tour banco passo passo" onClick={onTour} />
+            <Row icon={<CircleHelp size={17} />} label="Come si usa" keys="aiuto guida istruzioni" onClick={() => setPage("aiuto")} />
+            <Row icon={<ShieldCheck size={17} />} label="Privacy" keys="dati sicurezza" onClick={() => setPage("privacy")} />
+            <Row icon={<Code size={17} />} label="Codice sorgente" keys="github open source codice pubblico licenza" href="https://github.com/acbruni/wallet" />
           </Group>
           <Group>
-            <Row icon={<Trash2 size={17} />} label="Cancella tutto" danger onClick={() => setPage("cancella")} />
+            <Row icon={<Trash2 size={17} />} label="Cancella tutto" keys="elimina dati reset" danger onClick={() => setPage("cancella")} />
           </Group>
+          {find.trim() !== "" && <p className="mt-6 hidden text-center text-sm text-[var(--dim)] only:block">Nessuna impostazione trovata.</p>}
+          </FindContext.Provider>
           <div className="mt-8 text-center text-[13px] text-[var(--dim)]">
-            <p className="flex items-baseline justify-center gap-2">
-              <span className="font-semibold">Wallet</span>
-              <span aria-hidden>·</span>
-              <span className="font-semibold">Open Source</span>
-            </p>
+            <p className="font-semibold">Wallet</p>
             <p className="mt-1">
               <a href="https://github.com/acbruni" target="_blank" rel="noreferrer" className="text-[11px] lowercase">acbruni</a>
             </p>
@@ -388,7 +464,7 @@ export function SettingsView({
             ledger.transactions.some((x) => !x.deleted && usesAccount(x, selectedAccount.id)) ||
             ledger.rules.some((x) => !x.deleted && accountIdOf(x) === selectedAccount.id)
           }
-          onSave={(name, cents) => saveAccount(selectedAccount, name, cents)}
+          onSave={(name, cents, iban) => saveAccount(selectedAccount, name, cents, iban)}
           onDelete={() => deleteAccount(selectedAccount)}
         />
       )}
@@ -444,14 +520,8 @@ function DeletePage({
   };
   return (
     <div className="card px-5 pb-5 pt-6">
-      <span
-        className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl"
-        style={{ background: "var(--expense-soft)", color: "var(--expense)" }}
-        aria-hidden
-      >
-        <Trash2 size={28} />
-      </span>
-      <h2 className="mt-4 text-center text-[22px] font-bold">Eliminare tutti i dati?</h2>
+      <Doodle kind="bin" size={104} className="mx-auto block text-[var(--expense)]" />
+      <h2 className="mt-2 text-center text-[22px] font-bold">Eliminare tutti i dati?</h2>
       <p className="mx-auto mt-2 max-w-sm text-center text-[15px] leading-relaxed text-[var(--dim)]">
         Vengono cancellati movimenti, abbonamenti, conti, saldi iniziali e obiettivi
         {config
@@ -494,6 +564,12 @@ function DeletePage({
   );
 }
 
+const withIban = (a: BankAccount, iban: string): BankAccount => {
+  const rest = { ...a };
+  delete rest.iban;
+  return iban ? { ...rest, iban } : rest;
+};
+
 function AccountPage({
   account,
   suggestedName,
@@ -506,10 +582,21 @@ function AccountPage({
   suggestedName?: string;
   canDelete: boolean;
   deleteHasData: boolean;
-  onSave: (name: string, cents: number) => void;
+  onSave: (name: string, cents: number, iban: string) => void;
   onDelete: (() => void) | null;
 }) {
   const [name, setName] = useState(account?.name ?? "");
+  const [iban, setIban] = useState(account?.iban ? formatIban(account.iban) : "");
+  const [ibanMsg, setIbanMsg] = useState("");
+  const paste = async () => {
+    try {
+      const t = await navigator.clipboard.readText();
+      setIban(formatIban(t));
+      setIbanMsg("");
+    } catch {
+      setIbanMsg("Non riesco a leggere gli appunti: incolla l'IBAN nel campo.");
+    }
+  };
   const [value, setValue] = useState(account ? centsToInput(account.initialBalanceCents) : "");
   const [msg, setMsg] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -518,10 +605,13 @@ function AccountPage({
     e.preventDefault();
     const c = value.trim() === "" ? 0 : parseAmountToCents(value, true);
     if (c === null) return setMsg("Importo non valido.");
-    onSave(name.trim() || suggestedName || account?.name || "Conto", c);
+    const ib = normalizeIban(iban);
+    if (ib && !isValidIban(ib)) return setIbanMsg("Questo IBAN non sembra corretto, controlla di averlo copiato tutto.");
+    onSave(name.trim() || suggestedName || account?.name || "Conto", c, ib);
   };
   return (
-    <form onSubmit={save} className="card px-5 pb-5 pt-6">
+    <form onSubmit={save} className="card px-5 pb-5 pt-4">
+      <Doodle kind="wallet" size={96} className="mx-auto block" />
       <label className="block text-center text-sm text-[var(--dim)]" htmlFor="nome-conto">
         Nome del conto
       </label>
@@ -557,6 +647,37 @@ function AccountPage({
       {msg && (
         <p role="alert" className="mt-1 text-center text-sm text-[var(--expense)]">
           {msg}
+        </p>
+      )}
+      <label className="mt-5 block text-center text-sm text-[var(--dim)]" htmlFor="iban-conto">
+        IBAN <span className="opacity-70">(facoltativo)</span>
+      </label>
+      <div className="mt-2 flex gap-2">
+        <input
+          id="iban-conto"
+          type="text"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          maxLength={42}
+          value={iban}
+          onChange={(e) => { setIban(formatIban(e.target.value)); setIbanMsg(""); }}
+          placeholder="IT00 X000 0000 0000 0000 0000 000"
+          className="field min-w-0 flex-1 px-1.5 text-center text-[14px] tabular-nums"
+        />
+        {iban ? (
+          <button type="button" className="btn shrink-0" onClick={() => { setIban(""); setIbanMsg(""); }} aria-label="Cancella IBAN">
+            <X size={17} aria-hidden />
+          </button>
+        ) : (
+          <button type="button" className="btn shrink-0" onClick={paste}>
+            <ClipboardPaste size={17} aria-hidden /> Incolla
+          </button>
+        )}
+      </div>
+      {ibanMsg && (
+        <p role="alert" className="mt-1 text-center text-sm text-[var(--expense)]">
+          {ibanMsg}
         </p>
       )}
       <button type="submit" className="btn-primary mt-5 w-full">
@@ -603,7 +724,8 @@ function AmountPage({ label, cents, onSave }: { label: string; cents: number; on
     onSave(c);
   };
   return (
-    <form onSubmit={save} className="card px-5 pb-5 pt-6 text-center">
+    <form onSubmit={save} className="card px-5 pb-5 pt-4 text-center">
+      <Doodle kind="cash" size={96} className="mx-auto block" />
       <label className="block text-sm text-[var(--dim)]" htmlFor="importo-iniziale">{label}</label>
       <div className="mt-2 flex items-baseline justify-center gap-1.5">
         <input
@@ -625,9 +747,9 @@ function AmountPage({ label, cents, onSave }: { label: string; cents: number; on
 }
 
 const PRIVACY: [ReactNode, string, string][] = [
-  [<Code size={17} />, "Open source", "Il codice di Wallet è pubblico su GitHub: chiunque può leggerlo e verificare cosa fa l'app."],
+  [<Code size={17} />, "Codice su GitHub", "Il codice di Wallet è pubblico su GitHub: chiunque può leggerlo e verificare cosa fa l'app."],
   [<Smartphone size={17} />, "Dati sul tuo dispositivo", "Wallet non ha un server. I movimenti sono salvati nel browser di questo dispositivo e non lasciano il telefono o il computer, a meno che tu non scelga di sincronizzarli."],
-  [<Cloud size={17} />, "Sincronizzazione facoltativa", "Se colleghi GitHub, i dati vengono scritti direttamente nella tua repository privata, senza passare da altri servizi. Solo tu puoi vederla. Anche i conti aggiuntivi e gli obiettivi del Salvadanaio stanno nello stesso file e vengono cancellati con Cancella tutto."],
+  [<Cloud size={17} />, "Sincronizzazione facoltativa", "Se colleghi GitHub, i dati vengono scritti direttamente nella tua repository privata, senza passare da altri servizi. Solo tu puoi vederla. Anche i conti aggiuntivi, gli obiettivi del Salvadanaio e il colore e il tema scelti in Aspetto stanno nello stesso file e vengono cancellati con Cancella tutto."],
   [<KeyRound size={17} />, "Il tuo token", "Il token di GitHub resta salvato solo su questo dispositivo e può accedere unicamente alla repository dei dati che hai scelto. Puoi revocarlo in qualsiasi momento dalle impostazioni di GitHub."],
   [<QrCode size={17} />, "Il codice QR", "Il codice QR e il link per collegare un altro dispositivo contengono il tuo token di GitHub: chi li ha può collegarsi alla repository dei tuoi dati. Trattali come una password: non mostrarli, fotografarli o inviarli ad altri, e se usi il link mandalo solo a te stesso. Se sospetti che qualcuno li abbia visti, revoca il token dalle impostazioni di GitHub e creane uno nuovo."],
   [<ScanLine size={17} />, "La fotocamera", "Wallet usa la fotocamera solo quando premi Inquadra il codice QR, e solo per leggere quel codice. Le immagini non vengono salvate né inviate da nessuna parte e la fotocamera si spegne appena il codice è letto o chiudi la finestra."],
@@ -640,7 +762,7 @@ const PRIVACY: [ReactNode, string, string][] = [
 function PrivacyPage() {
   return (
     <div>
-      <InfoHeader icon={<ShieldCheck size={28} />} title="I tuoi dati restano tuoi" text="Wallet è pensata per funzionare senza raccogliere nulla su di te." />
+      <InfoHeader doodle="shield" title="I tuoi dati restano tuoi" text="Wallet è pensata per funzionare senza raccogliere nulla su di te." />
       <InfoList items={PRIVACY} />
     </div>
   );
@@ -673,6 +795,12 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
         title: "Aggiungere un movimento",
         text: "Ogni entrata o uscita del conto si registra in pochi secondi.",
         steps: ["Tocca Aggiungi movimento (su Android si chiama Nuovo movimento).", "Scegli Uscita o Entrata e scrivi l'importo.", "Scegli la categoria (o creane una nuova), la data ed eventualmente una nota.", "Tocca Aggiungi."],
+      },
+      {
+        icon: <Copy size={17} />,
+        title: "IBAN del conto",
+        text: "Puoi salvare l'IBAN di ogni conto per averlo sempre a portata di mano. Compare sotto il saldo, con un pulsante per inviarlo in un messaggio o copiarlo. Wallet controlla che sia scritto correttamente, ma non lo usa per nient'altro.",
+        steps: ["Apri Impostazioni › Saldi iniziali e tocca il conto.", "Tocca Incolla, oppure scrivi l'IBAN nel campo, e poi Salva."],
       },
       {
         icon: <Landmark size={17} />,
@@ -728,7 +856,7 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <Banknote size={17} />,
         title: "Tenere traccia dei contanti",
-        text: "I contanti hanno un saldo separato dal conto. Registra quando ne ricevi e quando ne spendi: in alto vedi quanti ne hai e le entrate e le uscite del mese, sotto lo storico.",
+        text: "I contanti hanno un saldo separato dal conto. Registra quando ne ricevi e quando ne spendi: in alto vedi quanti ne hai e le entrate e le uscite del mese, sotto il mese in corso e lo Storico.",
       },
       {
         icon: <ArrowLeftRight size={17} />,
@@ -744,7 +872,13 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
         icon: <Target size={17} />,
         title: "Obiettivi",
         text: "Per ogni cosa che vuoi comprare vedi quanto hai messo da parte, quanto manca e a che punto sei. Quando arrivi alla cifra compare Raggiunto.",
-        steps: ["Tocca + accanto a Obiettivi.", "Scrivi la cifra da raggiungere, cosa vuoi comprare e quanto hai già messo da parte.", "Se vuoi, incolla in Link l'indirizzo del prodotto: accanto al nome compare un'icona che lo apre.", "Per aggiornarlo o eliminarlo, tocca l'obiettivo."],
+        steps: ["Tocca il pulsante + nel riquadro Obiettivi.", "Scrivi la cifra da raggiungere, cosa vuoi comprare e quanto hai già messo da parte.", "Se vuoi, incolla in Link l'indirizzo del prodotto: accanto al nome compare un'icona che lo apre.", "Per aggiornarlo o eliminarlo, tocca l'obiettivo."],
+      },
+      {
+        icon: <Check size={17} />,
+        title: "Segnare un acquisto",
+        text: "Quando un obiettivo è raggiunto, aprilo e in Acquisto scegli con cosa l'hai pagato (contanti o uno dei conti) e la data. Toccando Segna come acquistato, Wallet registra l'uscita con la categoria Obiettivi e il saldo scende di conseguenza. L'obiettivo passa tra gli Acquistati; con Annulla acquisto l'uscita viene tolta.",
+        steps: ["Tocca un obiettivo tra i Raggiunti.", "In Acquisto scegli Pagato con e la data.", "Tocca Segna come acquistato."],
       },
     ],
   },
@@ -754,7 +888,7 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <History size={17} />,
         title: "Consultare lo storico",
-        text: "In fondo a Conto e Contanti trovi lo storico diviso per anni. Tocca un anno per vedere i mesi e un mese per vedere i suoi movimenti, la ripartizione delle uscite per categoria e i filtri Entrate e Uscite.",
+        text: "Il mese in corso è nella pagina principale di Conto e Contanti, nella sezione Movimenti. I mesi passati sono in Storico, subito sotto: la pagina elenca gli anni dal più recente; tocca un anno per aprire la sua pagina con i mesi, e tocca un mese per vedere la ripartizione delle uscite per categoria, i filtri Entrate e Uscite e i movimenti.",
       },
       {
         icon: <Trash2 size={17} />,
@@ -764,7 +898,7 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <Search size={17} />,
         title: "Cercare",
-        text: "Impostazioni › Cerca movimenti trova qualsiasi movimento per categoria, nota o data, in tutti gli anni, e mostra il totale dei risultati.",
+        text: "In cima allo Storico, Cerca movimenti trova qualsiasi movimento per categoria, nota o data, in tutti gli anni e anche nel mese in corso, e mostra il totale dei risultati. La barra in cima alle Impostazioni, invece, cerca tra le voci delle Impostazioni.",
       },
     ],
   },
@@ -794,6 +928,16 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
         text: "Nell'app aggiunta alla schermata Home, dall'inizio di una pagina trascina verso il basso: Wallet sincronizza i dati e controlla se è uscita una nuova versione. Se c'è, la scarica e si ricarica; altrimenti mostra Già aggiornato. Nel browser fa lo stesso il gesto per ricaricare la pagina.",
       },
       {
+        icon: <Sparkles size={17} />,
+        title: "Tour dell'app",
+        text: "In Impostazioni › Informazioni tocca Tour dell'app: Banco, la banconota di Wallet, ti accompagna sezione per sezione e in alcuni passi ti chiede di toccare un pulsante per proseguire. Puoi uscire in qualsiasi momento con Esci; durante il tour non viene salvato nulla.",
+      },
+      {
+        icon: <Palette size={17} />,
+        title: "Colore e tema",
+        text: "In Impostazioni › Aspetto scegli uno dei sette colori pastello e il tema: Automatico segue il telefono o il computer, Chiaro e Scuro restano fissi. Se hai collegato GitHub, la scelta vale su tutti i tuoi dispositivi. Entrate e uscite restano sempre verdi e rosse.",
+      },
+      {
         icon: <EyeOff size={17} />,
         title: "Nascondere gli importi",
         text: "Tocca l'occhio accanto al saldo, o accanto agli Obiettivi nel Salvadanaio, per nascondere o mostrare tutte le cifre: utile quando usi l'app in pubblico.",
@@ -801,7 +945,7 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <Keyboard size={17} />,
         title: "Scorciatoie sul computer",
-        text: "1, 2 e 3 aprono Conto, Contanti e Salvadanaio, N aggiunge un'uscita, E un'entrata, / apre la ricerca, H nasconde o mostra gli importi.",
+        text: "1, 2 e 3 aprono Conto, Contanti e Salvadanaio, N aggiunge un'uscita, E un'entrata, / apre la ricerca dei movimenti nello Storico, H nasconde o mostra gli importi.",
       },
     ],
   },
@@ -856,12 +1000,14 @@ function InfoList({ items }: { items: [ReactNode, string, string][] }) {
   );
 }
 
-function InfoHeader({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
+function InfoHeader({ doodle, title, text }: { doodle: DoodleKind; title: string; text: string }) {
   return (
-    <div className="card px-6 pb-6 pt-7 text-center">
-      <span className="settings-icon mx-auto flex h-14 w-14 items-center justify-center rounded-2xl text-white" aria-hidden>{icon}</span>
-      <h2 className="mt-4 text-[22px] font-bold">{title}</h2>
-      <p className="mx-auto mt-2 max-w-sm text-[15px] leading-relaxed text-[var(--dim)]">{text}</p>
+    <div className="card tinted overflow-hidden px-5 py-4">
+      <div className="flex items-center gap-3">
+        <h2 className="min-w-0 flex-1 text-[21px] font-bold leading-tight">{title}</h2>
+        <Doodle kind={doodle} size={92} className="hero-art shrink-0" />
+      </div>
+      <p className="mt-1 text-[15px] leading-relaxed text-[var(--dim)]">{text}</p>
     </div>
   );
 }
@@ -869,7 +1015,7 @@ function InfoHeader({ icon, title, text }: { icon: ReactNode; title: string; tex
 function HelpPage() {
   return (
     <div>
-      <InfoHeader icon={<CircleHelp size={28} />} title="Come si usa Wallet" text="Una guida completa, sezione per sezione, per tenere sotto controllo conto, contanti e abbonamenti." />
+      <InfoHeader doodle="book" title="Come si usa Wallet" text="Una guida completa, sezione per sezione, per tenere sotto controllo conto, contanti e abbonamenti." />
       {HELP_SECTIONS.map((sec) => <HelpSection key={sec.title} title={sec.title} items={sec.items} />)}
     </div>
   );
@@ -1040,7 +1186,7 @@ function SyncSection({
   return (
     <div>
       <InfoHeader
-        icon={<Cloud size={28} />}
+        doodle="cloud"
         title="Sincronizzazione con GitHub"
         text="Ora i dati sono solo su questo dispositivo. Per ritrovarli su telefono, tablet e computer, Wallet può salvarli in una repository privata di GitHub, gratis."
       />

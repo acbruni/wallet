@@ -1,8 +1,9 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { ArrowDownLeft, ArrowUpRight, Banknote, PiggyBank, ChevronDown, ChevronRight, Eye, EyeOff, Landmark, Plus, Repeat } from "lucide-react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowDownLeft, ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, Eye, EyeOff, Landmark, Plus, Repeat, Share2 } from "lucide-react";
 import { balanceAt, liveRules, liveTx, monthlyCost, monthsFor, nextDateOf } from "./finance";
-import { HistorySection, type RowActions } from "./History";
-import { accountIdOf, accountOf, activeBankAccounts, todayLocal, type Account, type BankAccount, type Ledger, type MoneyKind, type Rule } from "./ledger";
+import { Doodle, NavIcon, type DoodleKind } from "./Doodle";
+import { HistoryLink, MonthCard, type RowActions } from "./History";
+import { accountIdOf, accountOf, activeBankAccounts, formatIban, todayLocal, type Account, type BankAccount, type Ledger, type MoneyKind, type Rule } from "./ledger";
 import { fmt, monthName } from "./ui";
 
 export type Tab = "conto" | "contanti" | "salvadanaio";
@@ -16,6 +17,7 @@ export type ViewProps = {
   focusMonth: string | null;
   onAdd: (kind: MoneyKind, account: Account, accountId?: string) => void;
   onRule: (rule: Rule | null, accountId?: string) => void;
+  onHistory: (scope: string) => void;
 };
 
 const shortDate = (iso: string) => new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short" }).format(new Date(`${iso}T00:00:00`));
@@ -23,47 +25,85 @@ const endOfMonth = (key: string) => {
   const [y = 1970, m = 1] = key.split("-").map(Number);
   return `${key}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
 };
-function EyeButton({ hidden, setHidden }: { hidden: boolean; setHidden: ViewProps["setHidden"] }) {
+function EyeButton({ hidden, setHidden, small = false }: { hidden: boolean; setHidden: ViewProps["setHidden"]; small?: boolean }) {
   return (
     <button
       type="button"
       onClick={() => setHidden((v) => !v)}
       aria-pressed={hidden}
       aria-label={hidden ? "Mostra gli importi" : "Nascondi gli importi"}
-      className="icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--surface-alt)]"
+      className={`icon-btn flex shrink-0 items-center justify-center rounded-full bg-[var(--surface-alt)] ${small ? "h-8 w-8" : "h-11 w-11"}`}
     >
-      {hidden ? <EyeOff size={21} aria-hidden /> : <Eye size={21} aria-hidden />}
+      {hidden ? <EyeOff size={small ? 16 : 21} aria-hidden /> : <Eye size={small ? 16 : 21} aria-hidden />}
     </button>
   );
 }
 
-function Hero({ label, cents, hidden, setHidden, children }: { label: string; cents: number; hidden: boolean; setHidden: ViewProps["setHidden"]; children?: ReactNode }) {
+function Hero({ label, cents, hidden, setHidden, doodle, sub, children }: { label: string; cents: number; hidden: boolean; setHidden: ViewProps["setHidden"]; doodle: DoodleKind; sub?: ReactNode; children?: ReactNode }) {
   return (
-    <section aria-label={label} className="card hero overflow-hidden p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-[var(--dim)]">{label}</p>
-          <p
-            className="font-display mt-1 truncate text-[44px] font-semibold leading-none tabular-nums sm:text-5xl"
-            style={{ color: hidden ? "var(--dim)" : cents < 0 ? "var(--expense)" : "var(--text)" }}
-          >
-            {fmt(cents, hidden)}
+    <section aria-label={label} data-tour="saldo" className="card hero overflow-hidden px-5 pb-5 pt-4">
+      <div className="flex items-center gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-2 text-sm font-medium text-[var(--dim)]">
+            <span className="truncate">{label}</span>
+            <EyeButton hidden={hidden} setHidden={setHidden} small />
           </p>
+          <FitAmount
+            text={fmt(cents, hidden)}
+            base={40}
+            className="font-display mt-1 py-0.5 font-semibold leading-none tabular-nums"
+            style={{ color: hidden ? "var(--dim)" : cents < 0 ? "var(--expense)" : "var(--text)" }}
+          />
+          {sub}
         </div>
-        <EyeButton hidden={hidden} setHidden={setHidden} />
+        <Doodle kind={doodle} size={96} className="hero-art" />
       </div>
       {children}
     </section>
   );
 }
 
+function IbanRow({ iban, name }: { iban: string; name: string }) {
+  const [done, setDone] = useState(false);
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+  const text = formatIban(iban);
+  const send = async () => {
+    if (canShare) {
+      try { await navigator.share({ title: `IBAN ${name}`, text }); } catch {}
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(iban);
+      setDone(true);
+      setTimeout(() => setDone(false), 2000);
+    } catch {}
+  };
+  return (
+    <div className="mt-3 flex items-center gap-2 rounded-2xl bg-[var(--surface-alt)] py-2 pl-3.5 pr-2">
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--dim)]">IBAN</p>
+        <p className="select-all break-words text-[14px] font-medium leading-snug tabular-nums">{text}</p>
+      </div>
+      <button
+        type="button"
+        onClick={send}
+        aria-label={canShare ? "Condividi IBAN" : done ? "IBAN copiato" : "Copia IBAN"}
+        className="icon-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+        style={{ background: "var(--accent)", color: "var(--on-accent)" }}
+      >
+        {canShare ? <Share2 size={16} aria-hidden /> : done ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+      </button>
+    </div>
+  );
+}
+
 function Stat({ label, cents, hidden, tone, icon }: { label: string; cents: number; hidden: boolean; tone: "in" | "out" | "neutral"; icon: ReactNode }) {
-  const bg = tone === "in" ? "var(--accent-soft)" : tone === "out" ? "var(--expense-soft)" : "var(--surface-alt)";
-  const fg = tone === "in" ? "var(--accent)" : tone === "out" ? "var(--expense)" : "var(--dim)";
+  const bg = tone === "in" ? "var(--income-soft)" : tone === "out" ? "var(--expense-soft)" : "var(--surface-alt)";
+  const fg = tone === "in" ? "var(--income)" : tone === "out" ? "var(--expense)" : "var(--dim)";
   return (
     <div className="stat min-w-0 rounded-2xl px-3 py-2.5" style={{ background: bg }}>
       <p className="flex items-center gap-1 truncate text-xs font-medium" style={{ color: fg }}>{icon} {label}</p>
-      <p className="font-display mt-0.5 truncate text-xl font-semibold tabular-nums">{fmt(cents, hidden)}</p>
+      <FitAmount text={fmt(cents, hidden)} base={20} min={11} className="font-display mt-0.5 font-semibold tabular-nums" style={{ color: hidden ? "var(--dim)" : fg }} />
     </div>
   );
 }
@@ -80,9 +120,9 @@ function CardTitle({ icon, title, action }: { icon: ReactNode; title: string; ac
   );
 }
 
-function AddCard({ title, onClick }: { title: string; onClick: () => void }) {
+function AddCard({ title, onClick, flush = false }: { title: string; onClick: () => void; flush?: boolean }) {
   return (
-    <button type="button" onClick={onClick} className="card add-card mb-6 flex w-full items-center gap-3 px-4 py-3.5 text-left">
+    <button type="button" onClick={onClick} data-tour="aggiungi" className={`card add-card ${flush ? "" : "mb-3"} flex w-full items-center gap-3 px-4 py-3.5 text-left`}>
       <span
         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-sm"
         style={{ background: "var(--accent)", color: "var(--on-accent)" }}
@@ -97,7 +137,7 @@ function AddCard({ title, onClick }: { title: string; onClick: () => void }) {
 
 function FixedAddButton({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="m3-add-fixed">
+    <button type="button" onClick={onClick} data-tour="aggiungi" className="m3-add-fixed">
       <Plus size={22} aria-hidden />
       <span>Nuovo movimento</span>
     </button>
@@ -106,9 +146,9 @@ function FixedAddButton({ onClick }: { onClick: () => void }) {
 
 function PageLayout({ side, main }: { side: ReactNode; main: ReactNode }) {
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(340px,420px)_1fr] lg:gap-8">
-      <div className="min-w-0 space-y-4">{side}</div>
-      <div className="min-w-0 space-y-4">{main}</div>
+    <div className="grid gap-3 lg:grid-cols-[minmax(340px,420px)_1fr] lg:gap-8">
+      <div className="min-w-0 space-y-3">{side}</div>
+      <div className="min-w-0 space-y-3">{main}</div>
     </div>
   );
 }
@@ -155,23 +195,8 @@ function AccountContent({ p, account, single }: { p: ViewProps; account: BankAcc
   );
   const monthlyOut = rules.reduce((s, r) => s + monthlyCost(r), 0);
   const cur = useMemo(() => monthsFor(liveTx(ledger), account.id, monthKey).current, [ledger, account.id, monthKey]);
-
-  return (
-    <PageLayout
-      side={
-        <>
-          <Hero label={single ? "Saldo del conto" : `Saldo · ${account.name}`} cents={balance} hidden={hidden} setHidden={p.setHidden}>
-            <div className="mt-5 grid grid-cols-2 gap-2">
-              <Stat label={`Entrate · ${monthName(monthKey).toLowerCase()}`} cents={cur.inc} hidden={hidden} tone="in" icon={<ArrowUpRight size={14} aria-hidden />} />
-              <Stat label={`Uscite · ${monthName(monthKey).toLowerCase()}`} cents={cur.exp} hidden={hidden} tone="out" icon={<ArrowDownLeft size={14} aria-hidden />} />
-            </div>
-            <p className="mt-3 flex items-center justify-between gap-2 px-1 text-sm text-[var(--dim)]">
-              <span>Previsto a fine mese</span>
-              <span className="font-semibold tabular-nums" style={{ color: hidden ? "var(--dim)" : endBalance < 0 ? "var(--expense)" : "var(--text)" }}>{fmt(endBalance, hidden)}</span>
-            </p>
-          </Hero>
-
-          <section aria-label="Abbonamenti" className="card overflow-hidden">
+  const subs = (cls: string) => (
+          <section aria-label="Abbonamenti" data-tour="abbonamenti" className={`card overflow-hidden ${cls}`}>
             <div className="px-4 pb-3 pt-4">
               <CardTitle
                 icon={<Repeat size={17} aria-hidden />}
@@ -192,13 +217,33 @@ function AccountContent({ p, account, single }: { p: ViewProps; account: BankAcc
               </ul>
             )}
           </section>
+  );
+
+  return (
+    <PageLayout
+      side={
+        <>
+          <Hero label={single ? "Conto" : account.name} cents={balance} hidden={hidden} setHidden={p.setHidden} doodle="wallet">
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <Stat label={`Entrate · ${monthName(monthKey).toLowerCase()}`} cents={cur.inc} hidden={hidden} tone="in" icon={<ArrowUpRight size={14} aria-hidden />} />
+              <Stat label={`Uscite · ${monthName(monthKey).toLowerCase()}`} cents={cur.exp} hidden={hidden} tone="out" icon={<ArrowDownLeft size={14} aria-hidden />} />
+            </div>
+            <p className="mt-3 flex items-center justify-between gap-2 px-3 text-sm text-[var(--dim)]">
+              <span>Previsto a fine mese</span>
+              <span className="font-semibold tabular-nums" style={{ color: hidden ? "var(--dim)" : endBalance < 0 ? "var(--expense)" : "var(--text)" }}>{fmt(endBalance, hidden)}</span>
+            </p>
+            {account.iban && <IbanRow iban={account.iban} name={account.name} />}
+          </Hero>
+
+          <AddCard flush title="Aggiungi movimento" onClick={() => p.onAdd("spesa", "conto", account.id)} />
+          {subs("")}
         </>
       }
       main={
         <div>
-          <AddCard title="Aggiungi movimento" onClick={() => p.onAdd("spesa", "conto", account.id)} />
           <FixedAddButton onClick={() => p.onAdd("spesa", "conto", account.id)} />
-          <HistorySection ledger={ledger} scope={account.id} hidden={hidden} monthKey={monthKey} actions={p.actions} focusMonth={p.focusMonth} />
+          <MonthCard ledger={ledger} scope={account.id} hidden={hidden} monthKey={monthKey} actions={p.actions} />
+          <HistoryLink ledger={ledger} scope={account.id} monthKey={monthKey} onOpen={() => p.onHistory(account.id)} />
         </div>
       }
     />
@@ -262,8 +307,8 @@ export function CashView(p: ViewProps) {
   return (
     <PageLayout
       side={
-        <Hero label="Contanti" cents={balance} hidden={hidden} setHidden={p.setHidden}>
-          <div className="mt-5 grid grid-cols-2 gap-2">
+        <Hero label="Contanti" cents={balance} hidden={hidden} setHidden={p.setHidden} doodle="cash">
+          <div className="mt-4 grid grid-cols-2 gap-2">
             <Stat label={`Entrate · ${m}`} cents={month.inc} hidden={hidden} tone="in" icon={<ArrowUpRight size={14} aria-hidden />} />
             <Stat label={`Uscite · ${m}`} cents={month.exp} hidden={hidden} tone="out" icon={<ArrowDownLeft size={14} aria-hidden />} />
           </div>
@@ -273,7 +318,8 @@ export function CashView(p: ViewProps) {
         <div>
           <AddCard title="Aggiungi movimento" onClick={() => p.onAdd("spesa", "contanti")} />
           <FixedAddButton onClick={() => p.onAdd("spesa", "contanti")} />
-          <HistorySection ledger={ledger} scope="contanti" hidden={hidden} monthKey={monthKey} actions={p.actions} focusMonth={p.focusMonth} />
+          <MonthCard ledger={ledger} scope="contanti" hidden={hidden} monthKey={monthKey} actions={p.actions} />
+          <HistoryLink ledger={ledger} scope="contanti" monthKey={monthKey} onOpen={() => p.onHistory("contanti")} />
         </div>
       }
     />
@@ -281,7 +327,38 @@ export function CashView(p: ViewProps) {
 }
 
 export const TABS: { id: Tab; label: string; icon: (s: number) => ReactNode }[] = [
-  { id: "conto", label: "Conto", icon: (s) => <Landmark size={s} aria-hidden /> },
-  { id: "contanti", label: "Contanti", icon: (s) => <Banknote size={s} aria-hidden /> },
-  { id: "salvadanaio", label: "Salvadanaio", icon: (s) => <PiggyBank size={s} aria-hidden /> },
+  { id: "conto", label: "Conto", icon: (s) => <NavIcon kind="conto" size={s} /> },
+  { id: "contanti", label: "Contanti", icon: (s) => <NavIcon kind="contanti" size={s} /> },
+  { id: "salvadanaio", label: "Salvadanaio", icon: (s) => <NavIcon kind="salvadanaio" size={s} /> },
 ];
+
+export function FitAmount({ text, base, min = 14, className = "", style }: { text: string; base: number; min?: number; className?: string; style?: CSSProperties }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [size, setSize] = useState(base);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.fontSize = `${base}px`;
+      const ratio = el.clientWidth > 0 ? el.clientWidth / el.scrollWidth : 1;
+      const next = ratio < 1 ? Math.max(min, Math.floor(base * ratio * 0.98)) : base;
+      el.style.fontSize = `${next}px`;
+      setSize(next);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    const fonts = document.fonts;
+    void fonts?.ready.then(fit);
+    fonts?.addEventListener?.("loadingdone", fit);
+    return () => {
+      ro.disconnect();
+      fonts?.removeEventListener?.("loadingdone", fit);
+    };
+  }, [text, base, min]);
+  return (
+    <span ref={ref} className={`block min-w-0 overflow-hidden whitespace-nowrap ${className}`} style={{ ...style, fontSize: size }}>
+      {text}
+    </span>
+  );
+}
