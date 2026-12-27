@@ -19,6 +19,7 @@ import {
   Globe,
   History,
   KeyRound,
+  LockKeyhole,
   Keyboard,
   Landmark,
   LogOut,
@@ -765,6 +766,7 @@ const PRIVACY: [ReactNode, string, string][] = [
   [<Smartphone size={17} />, "Dati sul tuo dispositivo", "Wallet non ha un server. I movimenti sono salvati nel browser di questo dispositivo e non lasciano il telefono o il computer, a meno che tu non scelga di sincronizzarli."],
   [<Cloud size={17} />, "Sincronizzazione facoltativa", "Se colleghi GitHub, i dati vengono scritti direttamente nella tua repository privata, senza passare da altri servizi. Solo tu puoi vederla. Anche i conti aggiuntivi, gli obiettivi del Salvadanaio e il colore e il tema scelti in Aspetto stanno nello stesso file e vengono cancellati con Cancella tutto."],
   [<KeyRound size={17} />, "Il tuo token", "Il token di GitHub resta salvato solo su questo dispositivo e può accedere unicamente alla repository dei dati che hai scelto. Puoi revocarlo in qualsiasi momento dalle impostazioni di GitHub."],
+  [<LockKeyhole size={17} />, "Il codice di accesso", "Il codice che inserisci al primo avvio resta salvato solo su questo dispositivo. Serve ad aprire l'app e non contiene informazioni su di te. Wallet legge gli appunti solo quando tocchi un pulsante per incollare."],
   [<QrCode size={17} />, "Il codice QR", "Il codice QR e il link per collegare un altro dispositivo contengono il tuo token di GitHub: chi li ha può collegarsi alla repository dei tuoi dati. Trattali come una password: non mostrarli, fotografarli o inviarli ad altri e se usi il link mandalo solo a te stesso. Se sospetti che qualcuno li abbia visti, revoca il token dalle impostazioni di GitHub e creane uno nuovo."],
   [<ScanLine size={17} />, "La fotocamera", "Wallet usa la fotocamera solo quando premi Inquadra il codice QR e solo per leggere quel codice. Le immagini non vengono salvate né inviate da nessuna parte e la fotocamera si spegne appena il codice è letto o chiudi la finestra."],
   [<ExternalLink size={17} />, "Link degli obiettivi", "Il link di un obiettivo è salvato insieme agli altri dati. Wallet non lo visita da solo: il negozio viene aperto, in una nuova scheda, solo quando tocchi l'icona accanto al nome e da quel momento vale l'informativa sulla privacy di quel sito. I link copiati da un negozio o da un'app possono contenere codici di tracciamento del negozio stesso, di solito dopo il punto interrogativo: Wallet li conserva come li incolli, quindi se preferisci puoi toglierli prima di salvare."],
@@ -787,6 +789,12 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
   {
     title: "Primi passi",
     items: [
+      {
+        icon: <LockKeyhole size={17} />,
+        title: "Il primo avvio",
+        text: "Su ogni nuovo dispositivo Wallet chiede una volta sola il codice di accesso, poi i saldi iniziali, il colore e il tema. Alla fine parte il tour. Se usi già Wallet altrove, tocca Sincronizza con GitHub per ritrovare i tuoi dati.",
+        steps: ["Digita il codice o tocca Incolla il codice: va bene anche se hai copiato tutto il messaggio.", "Scrivi i saldi, oppure lasciali vuoti.", "Su iPhone aggiungi prima Wallet alla schermata Home: l'app installata ha dati separati da Safari."],
+      },
       {
         icon: <Rocket size={17} />,
         title: "Imposta i saldi di partenza",
@@ -955,7 +963,7 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <Sparkles size={17} />,
         title: "Tour dell'app",
-        text: "In Impostazioni › Informazioni tocca Tour dell'app: Banco, la banconota di Wallet, ti accompagna sezione per sezione e in alcuni passi ti chiede di toccare un pulsante per proseguire. Puoi uscire in qualsiasi momento con Esci; durante il tour non viene salvato nulla.",
+        text: "In Impostazioni › Informazioni tocca Tour dell'app: Banco, la banconota di Wallet, ti accompagna sezione per sezione. Parte da solo al primo avvio e in alcuni passi ti chiede di toccare un pulsante per proseguire. Puoi uscire in qualsiasi momento con Esci; durante il tour non viene salvato nulla.",
       },
       {
         icon: <Palette size={17} />,

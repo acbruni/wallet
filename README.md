@@ -57,7 +57,7 @@ I movimenti possono essere conservati in due modi:
 - **Solo sul dispositivo.** Non è richiesto alcun account; i dati possono essere esportati in qualsiasi momento.
 - **In un repository privato GitHub.** I dati vengono sincronizzati tra tutti i dispositivi e ogni modifica è registrata nella cronologia del repository.
 
-In entrambi i casi i dati non transitano da server di terze parti e non vengono raccolti, analizzati o condivisi. Anche i conti aggiuntivi, gli obiettivi e i viaggi stanno nello stesso posto degli altri dati e vengono cancellati con **Cancella tutto**. Il token di accesso a GitHub è conservato esclusivamente sul dispositivo. Anche i caratteri tipografici sono inclusi nell'applicazione: il sito non effettua richieste a servizi esterni, a parte GitHub quando la sincronizzazione è attiva. Il colore e il tema scelti per l'interfaccia sono salvati sul dispositivo e, se la sincronizzazione è attiva, anche nel file dei dati, così da valere su tutti i dispositivi collegati; **Cancella tutto** li rimuove dal file insieme al resto. I link associati agli obiettivi non vengono visitati automaticamente: il sito indicato è aperto soltanto su richiesta, toccando l'apposita icona. Eventuali parametri di tracciamento presenti nel link sono conservati così come inseriti e vengono letti dal sito di destinazione solo al momento dell'apertura.
+In entrambi i casi i dati non transitano da server di terze parti e non vengono raccolti, analizzati o condivisi. Anche i conti aggiuntivi, gli obiettivi e i viaggi stanno nello stesso posto degli altri dati e vengono cancellati con **Cancella tutto**. Il token di accesso a GitHub è conservato esclusivamente sul dispositivo. Anche i caratteri tipografici sono inclusi nell'applicazione: il sito non effettua richieste a servizi esterni, a parte GitHub quando la sincronizzazione è attiva; una regola di sicurezza della pagina blocca ogni altra destinazione. Gli appunti vengono letti soltanto quando si preme un pulsante per incollare. Il colore e il tema scelti per l'interfaccia sono salvati sul dispositivo e, se la sincronizzazione è attiva, anche nel file dei dati, così da valere su tutti i dispositivi collegati; **Cancella tutto** li rimuove dal file insieme al resto. I link associati agli obiettivi non vengono visitati automaticamente: il sito indicato è aperto soltanto su richiesta, toccando l'apposita icona. Eventuali parametri di tracciamento presenti nel link sono conservati così come inseriti e vengono letti dal sito di destinazione solo al momento dell'apertura.
 
 In fondo alle Impostazioni, **Cancella tutto** elimina movimenti, abbonamenti, conti, saldi iniziali, obiettivi e viaggi. Se la sincronizzazione è attiva, svuota anche il file nella repository privata e la cancellazione si estende così a tutti i dispositivi collegati; al termine GitHub viene scollegato e il token rimosso. La cronologia della repository conserva però le versioni precedenti del file: per eliminarle del tutto occorre cancellare la repository da GitHub e revocare il token.
 
@@ -77,7 +77,13 @@ La sincronizzazione avviene all'apertura dell'app, al ritorno sull'app e periodi
 
 ## Installazione e piattaforme
 
-Al primo avvio su ogni dispositivo viene richiesto un codice di accesso, fornito dall'autrice. Il codice si inserisce una sola volta; nel codice sorgente è presente soltanto la sua impronta crittografica. Seguono l'impostazione facoltativa dei saldi iniziali, la scelta di colore e tema e un tour guidato, che si può interrompere in qualsiasi momento.
+Il primo avvio su ogni dispositivo si svolge in tre passaggi:
+
+1. **Codice di accesso**, fornito dall'autrice, da digitare oppure incollare con l'apposito pulsante, anche insieme al messaggio che lo contiene. Si inserisce una sola volta e resta salvato sul dispositivo; nel codice sorgente è presente soltanto la sua impronta crittografica. Il codice regola l'accesso all'interfaccia e non sostituisce la protezione dei dati, che restano sul dispositivo o nella repository privata di ciascuno.
+2. **Saldi iniziali, colore e tema.** I saldi sono facoltativi; se sono già presenti ne viene chiesta la conferma. Da qui è possibile anche collegare GitHub e recuperare i dati di un altro dispositivo.
+3. **Tour guidato**, che si può interrompere in qualsiasi momento.
+
+Su iPhone l'app installata sulla schermata Home conserva i dati separatamente da Safari: è consigliabile installarla prima di iniziare, altrimenti i passaggi vengono richiesti di nuovo.
 
 - **iPhone e iPad:** in Safari, *Condividi → Aggiungi alla schermata Home*.
 - **Android:** in Chrome, *menu → Installa app*.

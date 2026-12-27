@@ -25,13 +25,21 @@ function installText(): string {
 
 const closeSheet = () => document.querySelector<HTMLButtonElement>('[role="dialog"][aria-modal="true"] .form-cancel')?.click();
 
+const forMouse = (t: string) =>
+  t.replace(/\bTocca\b/g, "Clicca").replace(/\btocca\b/g, "clicca").replace(/\bToccando/g, "Cliccando").replace(/\btoccando/g, "cliccando");
+
 function steps(): Step[] {
+  const list = touchSteps();
+  return isTouch() ? list : list.map((s) => ({ ...s, text: forMouse(s.text), hint: s.hint && forMouse(s.hint) }));
+}
+
+function touchSteps(): Step[] {
   const add = currentPlatform === "android" ? "Nuovo movimento" : "Aggiungi movimento";
   return [
     { route: "conto", title: "Ciao, sono Banco!", text: "Ti mostro in pochi passi come funziona Wallet. Puoi uscire dal tour quando vuoi.", mood: "ciao" },
     { route: "conto", target: '[data-tour="saldo"]', title: "Il saldo del conto", text: "Qui vedi quanto hai sul conto, le entrate e le uscite di questo mese e il saldo previsto a fine mese. Con l'occhio nascondi o mostri le cifre.", mood: "indica" },
     { route: "conto", target: '[data-tour="aggiungi"]', click: '[data-tour="aggiungi"]', title: "Registrare un movimento", text: "Ogni spesa o entrata si aggiunge da qui.", hint: `Tocca ${add} per continuare.`, mood: "indica" },
-    { title: "Il modulo del movimento", text: "Scegli se è un'uscita o un'entrata, scrivi l'importo e indica categoria e data. Per questa prova chiudo io il modulo, senza salvare nulla.", mood: "festa", leave: closeSheet },
+    { target: '[role="dialog"][aria-modal="true"] .sheet-panel', title: "Il modulo del movimento", text: "Scegli se è un'uscita o un'entrata, scrivi l'importo e indica categoria e data. Per questa prova chiudo io il modulo, senza salvare nulla.", mood: "festa", leave: closeSheet },
     { route: "conto", target: '[data-tour="abbonamenti"]', title: "Gli abbonamenti", text: "Le spese che si ripetono, come affitto o streaming, si inseriscono una volta sola: Wallet le registra da solo a ogni scadenza. Con il + ne aggiungi uno.", mood: "indica" },
     { route: "conto", target: '[data-tour="mese"]', click: '[data-tour="mese"] button[aria-expanded]', title: "Il mese in corso", text: "Qui trovi il riepilogo del mese: dove sono andati i soldi e l'elenco dei movimenti.", hint: "Tocca il mese per aprirlo.", mood: "indica" },
     { route: "conto", target: '[data-tour="mese"] [data-tour="movimento"]', optional: true, title: "Modificare un movimento", text: `${isTouch() ? "Tocca un movimento per modificarlo. Per eliminarlo scorrilo verso destra e tocca Elimina: vale anche per abbonamenti, obiettivi e viaggi." : "Cliccando un movimento compaiono Modifica ed Elimina."} Se una spesa l'hai pagata in contanti, nel modulo scegli Contanti alla voce Pagato con.`, mood: "indica" },
@@ -70,6 +78,9 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
   const [box, setBox] = useState<Box | null>(null);
   const bubble = useRef<HTMLDivElement>(null);
   const [bh, setBh] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const nextButton = useRef<HTMLButtonElement>(null);
   const [, redraw] = useState(0);
   const advancing = useRef(false);
   const step = list[i] ?? list[0]!;
@@ -87,7 +98,10 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
   useEffect(() => {
     advancing.current = false;
     if (step.route && location.hash !== `#/${step.route}`) go(step.route);
-    setBox(null);
+    setReady(!step.target);
+    if (!step.target) setBox(null);
+    setMoving(true);
+    const settle = window.setTimeout(() => setMoving(false), 420);
     let missing = 0;
     let el: HTMLElement | null = null;
     let tries = 0;
@@ -109,8 +123,11 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
       }
       const r = el.getBoundingClientRect();
       const pad = 6;
-      const n = { x: Math.round(r.left - pad), y: Math.round(r.top - pad), w: Math.round(r.width + pad * 2), h: Math.round(r.height + pad * 2), r: Math.min(radius + pad, 40) };
+      const w = Math.round(r.width + pad * 2);
+      const h = Math.round(r.height + pad * 2);
+      const n = { x: Math.round(r.left - pad), y: Math.round(r.top - pad), w, h, r: Math.min(radius + pad, 40, w / 2, h / 2) };
       setBox((b) => (b && b.x === n.x && b.y === n.y && b.w === n.w && b.h === n.h ? b : n));
+      setReady(true);
     };
     const onResize = () => { redraw((n) => n + 1); schedule(); };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
@@ -126,7 +143,8 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
       }
       radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 14;
       const r = el.getBoundingClientRect();
-      if (r.top < 70 || r.bottom > window.innerHeight - 110) el.scrollIntoView({ block: "center" });
+      const high = window.innerHeight;
+      if (!el.closest('[role="dialog"]') && (r.top < 70 || r.bottom > high - 110)) window.scrollBy(0, r.height < high - 260 ? r.top + r.height / 2 - high / 2 : r.top - 90);
       window.setTimeout(schedule, 120);
       measure();
       timer = window.setInterval(schedule, 300);
@@ -135,6 +153,7 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", onResize);
     return () => {
+      window.clearTimeout(settle);
       window.clearTimeout(timer);
       window.clearInterval(timer);
       cancelAnimationFrame(frame);
@@ -149,12 +168,16 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
       const el = find(step.click);
       if (el && e.target instanceof Node && el.contains(e.target) && !advancing.current) {
         advancing.current = true;
-        window.setTimeout(() => setI((v) => (v === i ? v + 1 : v)), 350);
+        window.setTimeout(() => setI((v) => (v === i ? v + 1 : v)), 140);
       }
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, [i]);
+
+  useEffect(() => {
+    if (ready && !isTouch()) nextButton.current?.focus({ preventScroll: true });
+  }, [i, ready]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -168,7 +191,7 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
     if (bubble.current) setBh(bubble.current.offsetHeight);
   });
 
-  const vw = window.innerWidth;
+  const vw = document.documentElement.clientWidth;
   const vh = window.innerHeight;
   const root = getComputedStyle(document.documentElement);
   const minTop = 12 + (parseFloat(root.getPropertyValue("--safe-top")) || 0);
@@ -182,8 +205,7 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
     top = below + bh < maxBottom ? below : above > minTop ? above : Math.max(minTop, maxBottom - bh);
     left = Math.min(Math.max(12, box.x + box.w / 2 - width / 2), vw - width - 12);
   }
-  const waiting = !!step.target && !box;
-  const blockers = box
+  const blockers = box && step.click && ready
     ? [
         { left: 0, top: 0, width: vw, height: Math.max(0, box.y) },
         { left: 0, top: box.y + box.h, width: vw, height: Math.max(0, vh - box.y - box.h) },
@@ -197,15 +219,12 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
       {blockers.map((b, k) => (
         <div key={k} className="pointer-events-auto fixed" style={b} onClick={(e) => e.stopPropagation()} />
       ))}
-      <svg className="tour-shade pointer-events-none fixed inset-0" width={vw} height={vh} aria-hidden>
-        <path
-          fillRule="evenodd"
-          d={`M0 0H${vw}V${vh}H0Z${box ? ` M${box.x + box.r} ${box.y}H${box.x + box.w - box.r}A${box.r} ${box.r} 0 0 1 ${box.x + box.w} ${box.y + box.r}V${box.y + box.h - box.r}A${box.r} ${box.r} 0 0 1 ${box.x + box.w - box.r} ${box.y + box.h}H${box.x + box.r}A${box.r} ${box.r} 0 0 1 ${box.x} ${box.y + box.h - box.r}V${box.y + box.r}A${box.r} ${box.r} 0 0 1 ${box.x + box.r} ${box.y}Z` : ""}`}
-        />
-      </svg>
-      {box && <div className="tour-hole pointer-events-none fixed" style={{ left: box.x, top: box.y, width: box.w, height: box.h, borderRadius: box.r }} />}
-      {!waiting && (
-        <div ref={bubble} role="dialog" aria-label={step.title} className="tour-bubble pointer-events-auto fixed flex gap-3 p-4" style={{ top, left, width }}>
+      <div
+        className={`tour-hole pointer-events-none fixed ${box ? "" : "tour-hole-off"} ${moving ? "tour-moving" : ""}`}
+        style={box ? { left: box.x, top: box.y, width: box.w, height: box.h, borderRadius: box.r } : { left: vw / 2, top: vh / 2, width: 0, height: 0, borderRadius: 0 }}
+      />
+      <div ref={bubble} role="dialog" aria-label={step.title} aria-hidden={!ready} className={`tour-bubble fixed ${ready ? "pointer-events-auto" : "tour-bubble-off"} ${moving ? "tour-moving" : ""}`} style={{ top, left, width }}>
+        <div key={i} className="tour-text flex gap-3 p-4">
           <Mascot size={80} mood={step.mood} className="tour-mascot shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="text-[16px] font-bold leading-tight">{step.title}</p>
@@ -216,14 +235,14 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
               <span className="flex-1 whitespace-nowrap text-center text-[12px] tabular-nums text-[var(--dim)]">{i + 1} di {list.length}</span>
               {i > 0 && !step.click && <button type="button" onClick={back} className="rounded-full px-3 py-1.5 text-[13px] font-medium">Indietro</button>}
               {!step.click && (
-                <button type="button" onClick={next} className="tour-next rounded-full px-4 py-1.5 text-[13px] font-semibold">
+                <button ref={nextButton} type="button" onClick={next} className="tour-next rounded-full px-4 py-1.5 text-[13px] font-semibold">
                   {i === 0 ? "Iniziamo" : i === list.length - 1 ? "Fine" : "Avanti"}
                 </button>
               )}
             </div>
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
