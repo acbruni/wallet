@@ -95,6 +95,8 @@ export type Ledger = {
   trips?: Trip[];
   clearedAt?: number;
   prefs?: Prefs;
+  lock?: SharedLock;
+  access?: string;
 };
 
 type Prefs = { colore: string; tema: string; updatedAt: number };
@@ -198,6 +200,15 @@ function mergeById<T extends { id: string; updatedAt: number }>(a: T[], b: T[]):
   return [...map.values()];
 }
 
+export type SharedLock = { hash: string; salt: string; after: 0 | 60 | 300; updatedAt: number; off?: boolean };
+
+function readLock(v: unknown): SharedLock | undefined {
+  const x = v as SharedLock | undefined;
+  if (!x || typeof x !== "object" || typeof x.hash !== "string" || typeof x.salt !== "string" || typeof x.updatedAt !== "number") return undefined;
+  if (!x.off && (!x.hash || !x.salt)) return undefined;
+  return { hash: x.hash, salt: x.salt, after: x.after === 0 || x.after === 300 ? x.after : 60, updatedAt: x.updatedAt, ...(x.off ? { off: true } : {}) };
+}
+
 export function mergeLedgers(a: Ledger, b: Ledger): Ledger {
   const clearedAt = Math.max(a.clearedAt ?? 0, b.clearedAt ?? 0);
   const newerBalance = b.initialBalanceUpdatedAt > a.initialBalanceUpdatedAt ? b : a;
@@ -215,6 +226,8 @@ export function mergeLedgers(a: Ledger, b: Ledger): Ledger {
     goals: mergeById(a.goals ?? [], b.goals ?? []).filter((g) => g.updatedAt > clearedAt),
     trips: mergeById(a.trips ?? [], b.trips ?? []).filter((t) => t.updatedAt > clearedAt),
     prefs: [(b.prefs?.updatedAt ?? 0) > (a.prefs?.updatedAt ?? 0) ? b.prefs : a.prefs].find((p) => p && p.updatedAt > clearedAt),
+    lock: [(b.lock?.updatedAt ?? 0) > (a.lock?.updatedAt ?? 0) ? b.lock : a.lock].find((x) => x && x.updatedAt > clearedAt),
+    access: a.access ?? b.access,
   };
 }
 
@@ -235,6 +248,8 @@ export function serializeLedger(l: Ledger): string {
     `  "initialCashUpdatedAt": ${l.initialCashUpdatedAt},`,
     `  "clearedAt": ${l.clearedAt ?? 0},`,
     ...(l.prefs ? [`  "prefs": ${JSON.stringify({ colore: l.prefs.colore, tema: l.prefs.tema, updatedAt: l.prefs.updatedAt })},`] : []),
+    ...(l.lock ? [`  "lock": ${JSON.stringify(l.lock)},`] : []),
+    ...(l.access ? [`  "access": ${JSON.stringify(l.access)},`] : []),
     `  "goals": [${goals.length ? "\n" + goals.map((g) => "    " + JSON.stringify(g)).join(",\n") + "\n  " : ""}],`,
     ...(trips.length ? [`  "trips": [\n${trips.map((t) => "    " + JSON.stringify(t)).join(",\n")}\n  ],`] : []),
     `  "rules": [${rules.length ? "\n" + rules.map((r) => "    " + JSON.stringify(r)).join(",\n") + "\n  " : ""}],`,
@@ -271,6 +286,8 @@ export function parseLedger(raw: unknown): Ledger {
     rules: rules.filter(isRule),
     goals: (Array.isArray(obj.goals) ? obj.goals : []).filter(isGoal),
     trips: (Array.isArray(obj.trips) ? obj.trips : []).filter(isTrip),
+    lock: readLock(obj.lock),
+    access: typeof obj.access === "string" && /^[A-Z0-9]{8}$/.test(obj.access) ? obj.access : undefined,
     prefs: isPrefs(obj.prefs) ? { colore: obj.prefs.colore, tema: obj.prefs.tema, updatedAt: obj.prefs.updatedAt } : undefined,
     accounts:
       accounts.length > 0

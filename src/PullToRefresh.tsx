@@ -90,6 +90,13 @@ export function PullToRefresh({ onSync }: { onSync?: () => Promise<unknown> }) {
     };
 
     const onStart = (e: TouchEvent) => {
+      if (!busy && pull > 0) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        pull = 0;
+        paint(0, true);
+        window.setTimeout(settle, 400);
+      }
       const ok = !busy && window.scrollY <= 0 && e.touches.length === 1 && !document.querySelector("[role=dialog]");
       startY = ok ? e.touches[0]!.clientY : null;
       startX = e.touches[0]?.clientX ?? 0;
@@ -174,6 +181,9 @@ export function PullToRefresh({ onSync }: { onSync?: () => Promise<unknown> }) {
       })();
     };
 
+    const atTop = () => root.classList.toggle("at-top", window.scrollY <= 0);
+    atTop();
+    window.addEventListener("scroll", atTop, { passive: true });
     window.addEventListener("touchstart", onStart, { passive: true });
     window.addEventListener("touchmove", onMove, { passive: true });
     window.addEventListener("touchend", onEnd);
@@ -181,6 +191,8 @@ export function PullToRefresh({ onSync }: { onSync?: () => Promise<unknown> }) {
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
+      root.classList.remove("at-top");
+      window.removeEventListener("scroll", atTop);
       window.removeEventListener("touchstart", onStart);
       window.removeEventListener("touchmove", onMove);
       window.removeEventListener("touchend", onEnd);

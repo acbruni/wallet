@@ -3,6 +3,15 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Trash2, X } from "lucide-react";
 import { isAndroid } from "./platform";
 
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+export function dateFormat(options: Intl.DateTimeFormatOptions) {
+  const key = JSON.stringify(options);
+  let f = formats.get(key);
+  if (!f) formats.set(key, (f = new Intl.DateTimeFormat("it-IT", options)));
+  return f;
+}
+
 const euro = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" });
 const money = { format: (v: number) => euro.format(v).replace(/^(\D*\d)(\d{3}),/, "$1.$2,") };
 const HIDDEN = "••••";
@@ -33,11 +42,18 @@ export function centsToInput(cents: number): string {
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const monthLabel = (k: string) =>
-  cap(new Intl.DateTimeFormat("it-IT", { month: "long", year: "numeric" }).format(new Date(`${k}-01T00:00:00`)));
+  cap(dateFormat({ month: "long", year: "numeric" }).format(new Date(`${k}-01T00:00:00`)));
 export const monthName = (k: string) =>
-  cap(new Intl.DateTimeFormat("it-IT", { month: "long" }).format(new Date(`${k}-01T00:00:00`)));
+  cap(dateFormat({ month: "long" }).format(new Date(`${k}-01T00:00:00`)));
+export function dateRange(a: string, b: string, year = true) {
+  const f = (iso: string, o: Intl.DateTimeFormatOptions) => dateFormat(o).format(new Date(`${iso}T00:00:00`));
+  const full: Intl.DateTimeFormatOptions = year || a.slice(0, 4) !== b.slice(0, 4) ? { day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short" };
+  if (a === b) return f(a, full);
+  const start: Intl.DateTimeFormatOptions = a.slice(0, 7) === b.slice(0, 7) ? { day: "numeric" } : a.slice(0, 4) === b.slice(0, 4) ? { day: "numeric", month: "short" } : full;
+  return `${f(a, start)} – ${f(b, full)}`;
+}
 export const dayLabel = (d: string) =>
-  new Intl.DateTimeFormat("it-IT", { weekday: "short", day: "numeric", month: "short" }).format(new Date(`${d}T00:00:00`));
+  dateFormat({ weekday: "short", day: "numeric", month: "short" }).format(new Date(`${d}T00:00:00`));
 
 export const isTouch = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
 
@@ -63,6 +79,8 @@ function closeSheetEntry(marker: string) {
     history.go(-steps);
   });
 }
+
+let openSheets = 0;
 
 export function Sheet({
   title,
@@ -99,16 +117,20 @@ export function Sheet({
     };
   }, []);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const all = document.querySelectorAll('.sheet-backdrop');
+      if (all[all.length - 1]?.contains(panel.current)) closeRef.current();
+    };
     window.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
     const y = window.scrollY;
+    openSheets++;
     document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", onKey);
       const el = document.activeElement as HTMLElement | null;
       if (el && panel.current?.contains(el)) el.blur();
-      document.body.style.overflow = prev;
+      if (--openSheets === 0) document.body.style.overflow = "";
       requestAnimationFrame(() => window.scrollTo(0, y));
     };
   }, []);
@@ -228,7 +250,7 @@ export function SwipeRow({ onDelete, className = "", children, ...rest }: { onDe
       if (openRow === shut && !li.contains(e.target as Node)) shut();
     };
     el.addEventListener("touchstart", start, { passive: true });
-    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchmove", move, { passive: document.documentElement.dataset.platform === "android" });
     el.addEventListener("touchend", end);
     el.addEventListener("touchcancel", end);
     el.addEventListener("click", click, true);

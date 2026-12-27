@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { shiftDay } from "./finance";
 import { todayLocal, type MoneyKind } from "./ledger";
-import { isTouch } from "./ui";
+import { dateFormat, isTouch } from "./ui";
 
 export const TRIP_CATEGORIES: Record<MoneyKind, string[]> = {
   entrata: ["Rimborso", "Altro"],
@@ -21,10 +21,10 @@ export const row = "flex min-h-[46px] items-center gap-3 px-4 [&>span]:text-[15p
 function dateLabel(iso: string): string {
   const today = todayLocal();
   const d = new Date(`${iso}T00:00:00`);
-  const pretty = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short" }).format(d);
+  const pretty = dateFormat({ day: "numeric", month: "short" }).format(d);
   if (iso === today) return `Oggi, ${pretty}`;
   if (iso === shiftDay(today, -1)) return `Ieri, ${pretty}`;
-  return new Intl.DateTimeFormat("it-IT", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(d);
+  return dateFormat({ weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(d);
 }
 
 export function FormHeader({

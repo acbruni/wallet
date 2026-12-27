@@ -2,9 +2,9 @@ import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Re
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronDown, ChevronRight, Copy, Eye, EyeOff, Landmark, Plus, Repeat, Share2 } from "lucide-react";
 import { balanceAt, liveRules, liveTx, monthlyCost, monthsFor, nextDateOf } from "./finance";
 import { Doodle, NavIcon, type DoodleKind } from "./Doodle";
-import { HistoryLink, MonthCard, type RowActions } from "./History";
+import { HistoryLink, keptMonth, MonthCard, type RowActions } from "./History";
 import { accountIdOf, accountOf, activeBankAccounts, formatIban, todayLocal, type Account, type BankAccount, type Ledger, type MoneyKind, type Rule } from "./ledger";
-import { fmt, monthName, SwipeRow } from "./ui";
+import { dateFormat, fmt, monthName, SwipeRow } from "./ui";
 
 export type Tab = "conto" | "contanti" | "salvadanaio" | "viaggi";
 
@@ -21,7 +21,7 @@ export type ViewProps = {
   onHistory: (scope: string) => void;
 };
 
-const shortDate = (iso: string) => new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short" }).format(new Date(`${iso}T00:00:00`));
+const shortDate = (iso: string) => dateFormat({ day: "numeric", month: "short" }).format(new Date(`${iso}T00:00:00`));
 const endOfMonth = (key: string) => {
   const [y = 1970, m = 1] = key.split("-").map(Number);
   return `${key}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
@@ -133,7 +133,7 @@ export function GroupHead({ label, eye }: { label: string; eye?: Pick<ViewProps,
 export function NewCard({ doodle, title, lines, tour, onClick }: { doodle: DoodleKind; title: string; lines: string[]; tour: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} data-tour={tour} className="card hero new-card flex w-full items-center gap-2 overflow-hidden py-3 pl-2 pr-4 text-left">
-      <Doodle kind={doodle} size={84} className="hero-art shrink-0" />
+      <span className="flex h-[63px] w-[84px] shrink-0 items-center justify-center"><Doodle kind={doodle} size={doodle === "travel" ? 66 : 84} className="hero-art" /></span>
       <span className="min-w-0 flex-1">
         <span className="block text-[20px] font-semibold leading-tight">{title}</span>
         {lines.map((l) => <span key={l} className="mt-0.5 block text-sm text-[var(--dim)]">{l}</span>)}
@@ -276,7 +276,7 @@ function AccountContent({ p, account, single }: { p: ViewProps; account: BankAcc
 
 export function AccountView(p: ViewProps) {
   const accounts = activeBankAccounts(p.ledger);
-  const [openId, setOpenId] = useState<string | null | undefined>(undefined);
+  const [openId, setOpenId] = useState<string | null | undefined>(() => keptMonth()?.split("/")[0]);
   if (accounts.length === 1) return <AccountContent p={p} account={accounts[0]!} single />;
   const open = accounts.some((a) => a.id === openId) ? openId : null;
   return (

@@ -6,6 +6,8 @@ export type SyncConfig = {
   token: string;
 };
 
+export const isAuthor = (c: SyncConfig) => c.owner.toLowerCase() === "acbruni";
+
 const CONFIG_KEY = "ees.sync.v1";
 
 export const DEFAULT_OWNER: string = import.meta.env.VITE_DATA_OWNER ?? "";

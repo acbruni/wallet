@@ -3,7 +3,7 @@ import { Check, ExternalLink, ShoppingBag, Trash2, Undo2 } from "lucide-react";
 import { FitAmount, GroupHead, NewCard } from "./Views";
 import { AmountInput, DateRow, FormHeader, overwrite, row, selectAll, SelectRow, TextRow } from "./formParts";
 import { accountOf, activeBankAccounts, bankIdOf, DEFAULT_ACCOUNT_ID, todayLocal, uid, type Account, type BankAccount, type Goal, type Ledger, type Tx } from "./ledger";
-import { centsToInput, ConfirmSheet, fmt, isTouch, parseAmountToCents, Sheet, SwipeRow } from "./ui";
+import { dateFormat, centsToInput, ConfirmSheet, fmt, isTouch, parseAmountToCents, Sheet, SwipeRow } from "./ui";
 
 function linkOf(raw: string): string | null {
   const v = raw.trim();
@@ -30,7 +30,7 @@ function Ring({ pct, done }: { pct: number; done: boolean }) {
   );
 }
 
-const dayLabel = (iso: string) => new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short", year: iso.slice(0, 4) === todayLocal().slice(0, 4) ? undefined : "numeric" }).format(new Date(`${iso}T00:00:00`));
+const dayLabel = (iso: string) => dateFormat({ day: "numeric", month: "short", year: iso.slice(0, 4) === todayLocal().slice(0, 4) ? undefined : "numeric" }).format(new Date(`${iso}T00:00:00`));
 const payLabel = (tx: Tx, accounts: BankAccount[]) =>
   accountOf(tx) === "contanti" ? "Contanti" : accounts.length > 1 ? (accounts.find((a) => a.id === bankIdOf(tx))?.name ?? "Conto") : "Conto";
 

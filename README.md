@@ -31,7 +31,8 @@ Il menu comprende quattro sezioni e le impostazioni. Su telefono è collocato in
 ### Viaggi
 
 - **Viaggi** con luogo e date, suddivisi tra in corso, in programma e conclusi
-- **Spese del viaggio** aggiunte dalla sua scheda, scalate dal conto o dai contanti indicati; nel mese compaiono con la categoria Viaggio e il luogo come nota
+- **Spese del viaggio** aggiunte dalla sua scheda, scalate dal conto o dai contanti indicati
+- **Movimento unico:** nel mese e nello storico ogni viaggio compare come un solo movimento per il conto e uno per i contanti, con le date del viaggio e il totale speso, aggiornato a ogni modifica; toccandolo si apre la scheda del viaggio. Se le spese cadono in mesi diversi, ogni mese riporta le proprie date e il proprio totale. La ricerca mostra anche le singole spese
 - **Scheda del viaggio** con il totale speso, i giorni, la media al giorno, la ripartizione per categoria e l'elenco delle spese
 - **Modifica ed eliminazione:** una spesa modificata o eliminata dalla scheda del viaggio cambia anche nel conto, nei contanti e nello storico e viceversa; eliminando un viaggio è possibile scegliere se eliminare anche le sue spese o lasciarle registrate con la categoria Viaggio
 
@@ -43,6 +44,7 @@ Le impostazioni sono organizzate come un elenco di voci, ciascuna con una propri
 - scelta del colore dell'interfaccia tra sette tonalità pastello e del tema chiaro, scuro o automatico, sincronizzati su tutti i dispositivi quando GitHub è collegato
 - account GitHub e sincronizzazione manuale
 - saldo iniziale dei conti e dei contanti, con possibilità di aggiungere, rinominare o eliminare un conto
+- blocco facoltativo dell'applicazione con un codice di 6 cifre e, sui dispositivi compatibili, con Face ID, Touch ID o impronta digitale
 - esportazione in CSV, backup completo e importazione; dai file CSV vengono saltati i movimenti già presenti, così da evitare duplicati
 - cancellazione completa dei dati, locali o sincronizzati
 - tour guidato dell'applicazione, con una banconota animata che accompagna passo passo tra le sezioni e può essere interrotto in qualsiasi momento
@@ -60,6 +62,14 @@ I movimenti possono essere conservati in due modi:
 In entrambi i casi i dati non transitano da server di terze parti e non vengono raccolti, analizzati o condivisi. Anche i conti aggiuntivi, gli obiettivi e i viaggi stanno nello stesso posto degli altri dati e vengono cancellati con **Cancella tutto**. Il token di accesso a GitHub è conservato esclusivamente sul dispositivo. Anche i caratteri tipografici sono inclusi nell'applicazione: il sito non effettua richieste a servizi esterni, a parte GitHub quando la sincronizzazione è attiva; una regola di sicurezza della pagina blocca ogni altra destinazione. Gli appunti vengono letti soltanto quando si preme un pulsante per incollare. Il colore e il tema scelti per l'interfaccia sono salvati sul dispositivo e, se la sincronizzazione è attiva, anche nel file dei dati, così da valere su tutti i dispositivi collegati; **Cancella tutto** li rimuove dal file insieme al resto. I link associati agli obiettivi non vengono visitati automaticamente: il sito indicato è aperto soltanto su richiesta, toccando l'apposita icona. Eventuali parametri di tracciamento presenti nel link sono conservati così come inseriti e vengono letti dal sito di destinazione solo al momento dell'apertura.
 
 In fondo alle Impostazioni, **Cancella tutto** elimina movimenti, abbonamenti, conti, saldi iniziali, obiettivi e viaggi. Se la sincronizzazione è attiva, svuota anche il file nella repository privata e la cancellazione si estende così a tutti i dispositivi collegati; al termine GitHub viene scollegato e il token rimosso. La cronologia della repository conserva però le versioni precedenti del file: per eliminarle del tutto occorre cancellare la repository da GitHub e revocare il token.
+
+### Blocco dell'applicazione
+
+Da **Impostazioni → Blocco dell'app** è possibile proteggere l'accesso con un codice numerico, a cui si può affiancare il riconoscimento biometrico del dispositivo. Il blocco è facoltativo e si applica all'apertura e al rientro nell'applicazione, subito oppure dopo uno o cinque minuti. Con la sincronizzazione attiva il codice vale su tutti i dispositivi collegati, mentre il riconoscimento biometrico va attivato su ciascuno. Disattivando il codice si disattiva anche il riconoscimento biometrico; il contrario non avviene.
+
+Il codice è conservato sotto forma di impronta crittografica sul dispositivo e, se la sincronizzazione è attiva, nel repository privato; è escluso dai backup. Essendo di sole 6 cifre, chi avesse accesso al repository potrebbe ricavarlo: è consigliabile non riutilizzare quello del dispositivo. I dati biometrici sono gestiti dal sistema operativo tramite una passkey e non sono accessibili all'applicazione. Dopo cinque tentativi errati è prevista un'attesa crescente. Se il codice viene dimenticato, è necessario cancellare i dati dal dispositivo; si recuperano soltanto quelli già sincronizzati o presenti in un backup. Ricollegando il repository il vecchio codice viene rimosso da tutti i dispositivi.
+
+Il blocco protegge da chi utilizza un dispositivo già sbloccato; non cifra i dati salvati.
 
 ### Configurazione della sincronizzazione
 
@@ -79,7 +89,7 @@ La sincronizzazione avviene all'apertura dell'app, al ritorno sull'app e periodi
 
 Il primo avvio su ogni dispositivo si svolge in tre passaggi:
 
-1. **Codice di accesso**, fornito dall'autrice, da digitare oppure incollare con l'apposito pulsante, anche insieme al messaggio che lo contiene. Si inserisce una sola volta e resta salvato sul dispositivo; nel codice sorgente è presente soltanto la sua impronta crittografica. Il codice regola l'accesso all'interfaccia e non sostituisce la protezione dei dati, che restano sul dispositivo o nella repository privata di ciascuno.
+1. **Codice di accesso**, fornito dall'autrice, da digitare oppure incollare con l'apposito pulsante, anche insieme al messaggio che lo contiene. Si inserisce una sola volta e resta salvato sul dispositivo. Il codice cambia automaticamente ogni tre mesi e il precedente smette subito di essere valido; chi è già entrato non deve reinserirlo. Nel codice sorgente sono presenti soltanto le impronte crittografiche. Il codice regola l'accesso all'interfaccia e non sostituisce la protezione dei dati, che restano sul dispositivo o nella repository privata di ciascuno.
 2. **Saldi iniziali, colore e tema.** I saldi sono facoltativi; se sono già presenti ne viene chiesta la conferma. Da qui è possibile anche collegare GitHub e recuperare i dati di un altro dispositivo.
 3. **Tour guidato**, che si può interrompere in qualsiasi momento.
 
@@ -100,7 +110,7 @@ npm install
 npm run dev
 ```
 
-Tecnologie: React, TypeScript, Vite, Tailwind CSS. Il carattere Outfit, rilasciato con licenza SIL Open Font License 1.1, è distribuito insieme all'applicazione; le icone provengono da Lucide (licenza ISC), la generazione e la lettura dei codici QR si basano su qrcode-generator (licenza MIT) e jsQR (licenza Apache 2.0). Le illustrazioni fanno parte del progetto.
+Tecnologie: React, TypeScript, Vite, Tailwind CSS. Il carattere Outfit, rilasciato con licenza SIL Open Font License 1.1, è distribuito insieme all'applicazione; i piccoli simboli dei pulsanti e degli elenchi, come freccia, lente, matita e cestino, provengono da Lucide (licenza ISC), la generazione e la lettura dei codici QR si basano su qrcode-generator (licenza MIT) e jsQR (licenza Apache 2.0). La mascotte, le illustrazioni, le icone del menu e l'icona dell'applicazione fanno parte del progetto.
 
 La pubblicazione su GitHub Pages avviene automaticamente a ogni push sul branch `main`.
 
@@ -112,4 +122,4 @@ La pubblicazione su GitHub Pages avviene automaticamente a ogni push sul branch 
 
 ## Licenza
 
-Il codice sorgente, le illustrazioni e il nome Wallet sono distribuiti con licenza [PolyForm Noncommercial 1.0.0](LICENSE). L'uso, la copia e la modifica sono consentiti per scopi non commerciali, come l'uso personale, lo studio, la ricerca e le attività di enti senza scopo di lucro. Qualsiasi uso commerciale, inclusa la vendita dell'applicazione o di versioni derivate, richiede l'autorizzazione dell'autore. Le copie ottenute in precedenza con licenza ISC restano soggette a quella licenza. I componenti di terze parti indicati sopra conservano le rispettive licenze.
+Il codice sorgente, le illustrazioni e il nome Wallet sono distribuiti con licenza [PolyForm Noncommercial 1.0.0](LICENSE). L'uso, la copia e la modifica sono consentiti per scopi non commerciali, come l'uso personale, lo studio, la ricerca e le attività di enti senza scopo di lucro. Qualsiasi uso commerciale, inclusa la vendita dell'applicazione o di versioni derivate, richiede l'autorizzazione dell'autore. I componenti di terze parti indicati sopra conservano le rispettive licenze.

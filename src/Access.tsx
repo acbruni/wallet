@@ -1,37 +1,28 @@
 import { useState, type ReactNode } from "react";
 import { ClipboardPaste } from "lucide-react";
+import { ACCESS_HASHES, checkCode, CODE_LENGTH } from "./accessCodes";
 import { Mascot } from "./Doodle";
 import { isTouch } from "./ui";
 
 const ACCESS_KEY = "ees.accesso";
 const CODE_KEY = "ees.codice";
-const ACCESS_HASH = "d9c6a77db2653bfd63c3f57edb9a3cd5e2771a7297e708cd962892c1c830c8f6";
-const CODE_LENGTH = 8;
 
 const clean = (v: string) => {
   const found = v.toUpperCase().match(/(?:^|[^A-Z0-9])([A-Z0-9]{4})-([A-Z0-9]{4})(?![A-Z0-9])/);
   return (found ? found[1]! + found[2]! : v.toUpperCase()).replace(/[^A-Z0-9]/g, "").slice(0, CODE_LENGTH);
 };
 
-async function hashOf(code: string): Promise<string> {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey("raw", enc.encode(code), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode("wallet-accesso"), iterations: 300_000 }, key, 256);
-  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 function allowed(): boolean {
   try {
-    return localStorage.getItem(ACCESS_KEY) === ACCESS_HASH;
+    return ACCESS_HASHES.includes(localStorage.getItem(ACCESS_KEY) ?? "");
   } catch {
     return false;
   }
 }
 
-export function savedCode(): string | null {
+export function firstCode(): string | null {
   try {
-    const v = localStorage.getItem(CODE_KEY);
-    return v ? `${v.slice(0, 4)}-${v.slice(4)}` : null;
+    return localStorage.getItem(ACCESS_KEY) === ACCESS_HASHES[0] ? localStorage.getItem(CODE_KEY) : null;
   } catch {
     return null;
   }
@@ -53,19 +44,19 @@ export function IntroShell({ title, text, mood, compact = false, children }: { c
 export function AccessGate({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(allowed);
   const [code, setCode] = useState("");
-  const [state, setState] = useState<"idle" | "busy" | "wrong">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "wrong" | "expired">("idle");
   const [focused, setFocused] = useState(false);
   if (open) return children;
   const check = async (value: string) => {
     setState("busy");
-    const ok = (await hashOf(value).catch(() => "")) === ACCESS_HASH;
-    if (!ok) {
+    const { result, hash } = await checkCode(value).catch(() => ({ result: "wrong" as const, hash: "" }));
+    if (result !== "ok") {
       setCode("");
-      setState("wrong");
+      setState(result);
       return;
     }
     try {
-      localStorage.setItem(ACCESS_KEY, ACCESS_HASH);
+      localStorage.setItem(ACCESS_KEY, hash);
       localStorage.setItem(CODE_KEY, value);
     } catch {}
     setOpen(true);
@@ -81,12 +72,13 @@ export function AccessGate({ children }: { children: ReactNode }) {
     const text = await navigator.clipboard.readText().catch(() => "");
     if (text) change(text);
   };
+  const failed = state === "wrong" || state === "expired";
   const cell = (i: number) => (
     <span key={i} className={`code-cell font-display ${focused && state !== "busy" && i === Math.min(code.length, CODE_LENGTH - 1) ? "code-cell-on" : ""}`}>{code[i] ?? ""}</span>
   );
   return (
     <IntroShell title="Wallet" text="Inserisci il codice di accesso" mood="ciao">
-      <div className={`relative ${state === "wrong" ? "code-wrong" : ""}`}>
+      <div className={`relative ${failed ? "code-wrong" : ""}`}>
         <div aria-hidden className="flex items-center justify-center gap-1.5">
           {[0, 1, 2, 3].map(cell)}
           <span className="mx-0.5 h-0.5 w-2 shrink-0 rounded-full bg-[var(--dim)] opacity-60" />
@@ -105,11 +97,11 @@ export function AccessGate({ children }: { children: ReactNode }) {
           autoCapitalize="characters"
           autoCorrect="off"
           spellCheck={false}
-          aria-invalid={state === "wrong"}
+          aria-invalid={failed}
         />
       </div>
-      <p role="status" className={`mt-4 min-h-6 text-center text-[15px] ${state === "wrong" ? "text-[var(--expense)]" : "text-[var(--dim)]"}`}>
-        {state === "wrong" ? "Codice non corretto" : state === "busy" ? "Controllo…" : ""}
+      <p role="status" className={`mt-4 min-h-6 text-center text-[15px] ${failed ? "text-[var(--expense)]" : "text-[var(--dim)]"}`}>
+        {state === "wrong" ? "Codice non corretto" : state === "expired" ? "Questo codice è scaduto, chiedi quello nuovo" : state === "busy" ? "Controllo…" : ""}
       </p>
       {typeof navigator.clipboard?.readText === "function" && (
         <button type="button" disabled={state === "busy"} onClick={() => void paste()} className="btn-primary mt-3 flex min-h-[52px] w-full items-center justify-center gap-2">

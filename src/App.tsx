@@ -4,12 +4,14 @@ import { ChevronLeft, Cloud, CloudOff, LoaderCircle, TriangleAlert } from "lucid
 import { RuleForm, TransferForm, type RuleDraft, type TransferDraft } from "./Forms";
 import { NavIcon } from "./Doodle";
 import { liveTx } from "./finance";
-import type { SyncConfig } from "./github";
-import { HistoryPage, type RowActions } from "./History";
+import { firstCode } from "./Access";
+import { isAuthor, type SyncConfig } from "./github";
+import { forgetPlace, HistoryPage, type RowActions } from "./History";
 import { accountIdOf, accountOf, activeBankAccounts, bankIdOf, dayInMonth, liveTrips, todayLocal, uid, type Account, type MoneyKind, type Rule, type Trip, type Tx } from "./ledger";
 import { TripPage, TripSheet, TripsView, usedTripCategories } from "./Trips";
 import { applyIcons, haptic, standalone } from "./platform";
 import { adoptPrefs, loadPalette, loadTheme, markPrefs } from "./palette";
+import { adoptLock, sharedLock } from "./lockStore";
 import { PiggyView } from "./Piggy";
 import { PullToRefresh } from "./PullToRefresh";
 import { SETTINGS_TITLE, SettingsView, type SettingsPage } from "./Settings";
@@ -75,6 +77,17 @@ export function App({ link }: { link: SyncConfig | null }) {
       window.dispatchEvent(new Event("ees-aspetto"));
     }
   }, [prefsAt]);
+  const lockAt = ledger.lock?.updatedAt ?? 0;
+  const [lockSeen, setLockSeen] = useState(lockAt);
+  useEffect(() => {
+    if (ledger.lock && adoptLock(ledger.lock) === "reset") update((l) => ({ ...l, lock: sharedLock(l.lock) }));
+    setLockSeen(lockAt);
+  }, [lockAt]);
+  const needsAccess = !!config && isAuthor(config) && status.state === "synced" && !ledger.access;
+  useEffect(() => {
+    const code = needsAccess ? firstCode() : null;
+    if (code) update((l) => ({ ...l, access: code }));
+  }, [needsAccess, update]);
   const [route, setRoute] = useState<Route>(readRoute);
   const { tab, sub, history: historyScope, year: historyYear } = route;
   const trip = route.trip ? liveTrips(ledger).find((t) => t.id === route.trip) : undefined;
@@ -111,7 +124,10 @@ export function App({ link }: { link: SyncConfig | null }) {
     document.title = tab === "conto" && !sub ? "Wallet" : `${sub ? settingsTitle(sub) : pageTitle} · Wallet`;
   }, [tab, sub, pageTitle]);
 
+  const [tripFrom, setTripFrom] = useState<string | null>(null);
   const go = useCallback((t: string) => {
+    forgetPlace();
+    setTripFrom(null);
     if (`#/${t}` === location.hash) return window.scrollTo({ top: 0, behavior: "smooth" });
     location.hash = `/${t}`;
     setRoute(readRoute());
@@ -190,7 +206,7 @@ export function App({ link }: { link: SyncConfig | null }) {
       else if (k === "e") { e.preventDefault(); openAdd("entrata"); }
       else if (k === "/") {
         e.preventDefault();
-        go(tab === "contanti" ? "contanti/storico" : `conto/storico/${activeBankAccounts(ledger)[0]?.id ?? "conto-1"}`);
+        go(readTab() === "contanti" ? "contanti/storico" : `conto/storico/${activeBankAccounts(ledger)[0]?.id ?? "conto-1"}`);
         window.setTimeout(() => document.querySelector<HTMLInputElement>('input[type="search"]')?.focus(), 80);
       }
       else if (k === "h") setHidden((v) => !v);
@@ -198,7 +214,7 @@ export function App({ link }: { link: SyncConfig | null }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openAdd, go]);
+  }, [openAdd, go, ledger]);
 
   const done = (date?: string) => {
     haptic(12);
@@ -345,6 +361,11 @@ export function App({ link }: { link: SyncConfig | null }) {
       update((l) => ({ ...l, transactions: l.transactions.map((t) => (t.id === tx.id ? { ...t, deleted: true, updatedAt: Date.now() } : t)) }));
       haptic(12);
     },
+    onTrip: (id) => {
+      const from = historyScope ? (historyYear ?? "Storico") : pageTitle;
+      go(`viaggi/${id}`);
+      setTripFrom(from);
+    },
   };
 
   const viewProps: ViewProps = {
@@ -425,7 +446,7 @@ export function App({ link }: { link: SyncConfig | null }) {
             )}
             {route.trip && (
               <a href="#/viaggi" onClick={(e) => { e.preventDefault(); history.length > 1 ? history.back() : go("viaggi"); }} className="mb-1 hidden items-center text-left text-[16px] text-[var(--accent)] lg:flex">
-                <ChevronLeft size={20} aria-hidden /> Viaggi
+                <ChevronLeft size={20} aria-hidden /> {tripFrom ?? "Viaggi"}
               </a>
             )}
             {sub && (
@@ -481,6 +502,7 @@ export function App({ link }: { link: SyncConfig | null }) {
               syncNow={() => void syncNow()}
               onDeleteAll={deleteAll}
               hidden={hidden}
+              lockSeen={lockSeen}
               onTour={() => { setModal(null); setTour("guida"); }}
               onSkipSync={connecting ? () => go("conto") : undefined}
             />
@@ -516,6 +538,7 @@ export function App({ link }: { link: SyncConfig | null }) {
               : undefined
           }
           usedCategories={usedCategories.spesa}
+          transactions={ledger.transactions}
           onSave={(d) => saveRule(d, modal.editing, modal.accountId)}
           onDelete={modal.editing ? () => { setAskRule(modal.editing); setModal(null); } : null}
           onClose={() => setModal(null)}

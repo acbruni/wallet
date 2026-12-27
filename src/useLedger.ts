@@ -1,3 +1,4 @@
+import { removeLock } from "./lockStore";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   currentMonthKey,
@@ -21,10 +22,15 @@ export type SyncStatus =
   | { state: "error"; message: string; code?: number };
 
 function loadLocal(): Ledger {
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(LEDGER_KEY);
+    raw = localStorage.getItem(LEDGER_KEY);
     if (raw) return materializeRecurring(parseLedger(JSON.parse(raw)));
-  } catch {}
+  } catch {
+    try {
+      if (raw) localStorage.setItem("ees.copia", raw);
+    } catch {}
+  }
   return emptyLedger();
 }
 
@@ -121,6 +127,7 @@ export function useLedger() {
       throw new SyncError("Troppi salvataggi in contemporanea, riprovo tra poco", 409);
     } catch (e) {
       if (e instanceof SyncError) setStatus({ state: "error", message: e.message, code: e.status });
+      else if (e instanceof SyntaxError) setStatus({ state: "error", message: "Il file nella repository non è leggibile" });
       else if (!navigator.onLine || e instanceof TypeError) setStatus({ state: "offline" });
       else setStatus({ state: "error", message: e instanceof Error ? e.message : "Errore sconosciuto" });
       return false;
@@ -170,7 +177,8 @@ export function useLedger() {
     window.clearTimeout(timer.current);
     while (running.current) await new Promise((r) => window.setTimeout(r, 200));
     const now = Date.now();
-    commit({ ...emptyLedger(), clearedAt: now, initialBalanceUpdatedAt: now, initialCashUpdatedAt: now });
+    removeLock();
+    commit({ ...emptyLedger(), lock: ledgerRef.current.lock ? { hash: "", salt: "", after: 60, updatedAt: now + 1, off: true } : undefined, clearedAt: now, initialBalanceUpdatedAt: now, initialCashUpdatedAt: now });
     setDirty(true);
     if (configRef.current) {
       const ok = await sync();
@@ -180,6 +188,7 @@ export function useLedger() {
     setDirty(false);
     try {
       localStorage.removeItem("ees.avvio");
+      localStorage.removeItem("ees.copia");
     } catch {}
     return true;
   }, [commit, sync, setConfig]);

@@ -5,19 +5,12 @@ import { DateRow, FormHeader, TextRow } from "./formParts";
 import { MonthDetail, type RowActions } from "./History";
 import { liveTx } from "./finance";
 import { liveTrips, todayLocal, uid, type Ledger, type MoneyKind, type Trip, type Tx } from "./ledger";
-import { ConfirmSheet, fmt, isTouch, Sheet, SwipeRow } from "./ui";
+import { dateRange, ConfirmSheet, fmt, isTouch, Sheet, SwipeRow } from "./ui";
 import { AddCard, GroupHead, Hero, NewCard, Stat, type ViewProps } from "./Views";
 
 const day = (iso: string) => new Date(`${iso}T00:00:00`);
-const fmtDay = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("it-IT", o).format(day(iso));
 
-function tripDates(t: Trip) {
-  const sameYear = t.startDate.slice(0, 4) === t.endDate.slice(0, 4);
-  const sameMonth = sameYear && t.startDate.slice(5, 7) === t.endDate.slice(5, 7);
-  if (t.startDate === t.endDate) return fmtDay(t.startDate, { day: "numeric", month: "short", year: "numeric" });
-  const a = fmtDay(t.startDate, sameMonth ? { day: "numeric" } : sameYear ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
-  return `${a} – ${fmtDay(t.endDate, { day: "numeric", month: "short", year: "numeric" })}`;
-}
+const tripDates = (t: Trip) => dateRange(t.startDate, t.endDate);
 
 const tripDays = (t: Trip) => Math.max(1, Math.round((day(t.endDate).getTime() - day(t.startDate).getTime()) / 86400000) + 1);
 
