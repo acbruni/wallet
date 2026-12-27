@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AccessGate } from "./Access";
 import { App } from "./App";
+import { LockGate } from "./Lock";
 import { consumeSetupLink } from "./github";
 import "./styles.css";
 import { applyPalette, applyTheme } from "./palette";
@@ -22,7 +23,9 @@ if (new URL(location.href).searchParams.has("r")) {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AccessGate>
-      <App link={fromLink} />
+      <LockGate>
+        <App link={fromLink} />
+      </LockGate>
     </AccessGate>
   </StrictMode>,
 );

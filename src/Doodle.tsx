@@ -1,6 +1,6 @@
 import { DRAWINGS } from "./drawings";
 
-export type DoodleKind = "wallet" | "cash" | "piggy" | "calendar" | "empty" | "cloud" | "book" | "shield" | "bin" | "key" | "suitcase" | "travel";
+export type DoodleKind = "wallet" | "cash" | "piggy" | "calendar" | "empty" | "cloud" | "book" | "shield" | "bin" | "key" | "suitcase" | "travel" | "lock";
 
 const ROLE: Record<string, string> = {
   P: "var(--dw-paper)",

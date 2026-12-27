@@ -25,6 +25,7 @@ export function RuleForm({
   editing,
   accountName,
   usedCategories,
+  transactions,
   onSave,
   onDelete,
   onClose,
@@ -32,6 +33,7 @@ export function RuleForm({
   editing: Rule | null;
   accountName?: string;
   usedCategories: string[];
+  transactions: Tx[];
   onSave: (d: RuleDraft) => void;
   onDelete: (() => void) | null;
   onClose: () => void;
@@ -41,7 +43,7 @@ export function RuleForm({
   const [category, setCategory] = useState(editing?.category ?? "Abbonamenti");
   const [newCat, setNewCat] = useState("");
   const [every, setEvery] = useState<Frequency>(editing?.every ?? "mese");
-  const [date, setDate] = useState(() => (editing ? (nextDateOf(editing) ?? todayLocal()) : todayLocal()));
+  const [date, setDate] = useState(() => (editing ? (nextDateOf(editing, transactions) ?? todayLocal()) : todayLocal()));
   const [scope, setScope] = useState<EditScope>("futuro");
   const [error, setError] = useState("");
 

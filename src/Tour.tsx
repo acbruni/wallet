@@ -55,6 +55,7 @@ function touchSteps(): Step[] {
     { route: "impostazioni", target: '[data-tour="sync"]', title: "La sincronizzazione", text: "Se colleghi GitHub ritrovi i tuoi dati su telefono, tablet e computer. È gratuito e i dati restano in una tua repository privata.", mood: "indica" },
     { route: "impostazioni", target: '[data-tour="aspetto"]', title: "Colore e tema", text: "Scegli il colore dell'app e il tema chiaro, scuro o automatico, che segue il dispositivo.", mood: "festa" },
     { route: "impostazioni", target: '[data-tour="saldi"]', title: "I saldi iniziali", text: "Qui indichi quanto avevi sul conto e in contanti all'inizio: da lì partono i calcoli. Aprendo un conto puoi salvarne l'IBAN per condividerlo dalla pagina Conto e con Aggiungi conto ne gestisci più di uno.", mood: "indica" },
+    { route: "impostazioni", target: '[data-tour="sicurezza"]', title: "Il blocco dell'app", text: "Se vuoi, proteggi Wallet con un codice di 6 cifre e con Face ID, Touch ID o l'impronta. È facoltativo e puoi disattivarlo quando vuoi.", mood: "indica" },
     { route: "impostazioni", target: '[data-tour="dati"]', title: "Le altre impostazioni", text: "Qui esporti i movimenti in CSV, fai un backup completo o importi i dati. Più in basso ci sono la guida Come si usa, la Privacy e Cancella tutto.", mood: "indica" },
     { title: "Installare Wallet", text: installText(), mood: "indica" },
     { title: "Il tour è finito", text: "Ora sai come usare Wallet. Puoi rivedere il tour quando vuoi da Impostazioni › Tour dell'app.", mood: "festa" },
@@ -224,13 +225,16 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
         style={box ? { left: box.x, top: box.y, width: box.w, height: box.h, borderRadius: box.r } : { left: vw / 2, top: vh / 2, width: 0, height: 0, borderRadius: 0 }}
       />
       <div ref={bubble} role="dialog" aria-label={step.title} aria-hidden={!ready} className={`tour-bubble fixed ${ready ? "pointer-events-auto" : "tour-bubble-off"} ${moving ? "tour-moving" : ""}`} style={{ top, left, width }}>
-        <div key={i} className="tour-text flex gap-3 p-4">
+        <div key={i} className="tour-text p-4">
+          <div className="flex gap-3">
           <Mascot size={80} mood={step.mood} className="tour-mascot shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="text-[16px] font-bold leading-tight">{step.title}</p>
             <p className="mt-1 text-[14px] leading-snug text-[var(--dim)]">{step.text}</p>
             {step.hint && <p className="mt-1.5 text-[13px] font-semibold text-[var(--accent)]">{step.hint}</p>}
-            <div className="mt-3 flex items-center gap-2">
+          </div>
+          </div>
+          <div className="mt-3 flex items-center gap-1">
               <button type="button" onClick={() => { closeSheet(); onClose(); }} className="rounded-full px-2 py-1.5 text-[13px] font-medium text-[var(--dim)]">Esci</button>
               <span className="flex-1 whitespace-nowrap text-center text-[12px] tabular-nums text-[var(--dim)]">{i + 1} di {list.length}</span>
               {i > 0 && !step.click && <button type="button" onClick={back} className="rounded-full px-3 py-1.5 text-[13px] font-medium">Indietro</button>}
@@ -239,7 +243,6 @@ export function Tour({ go, onClose }: { go: (route: string) => void; onClose: ()
                   {i === 0 ? "Iniziamo" : i === list.length - 1 ? "Fine" : "Avanti"}
                 </button>
               )}
-            </div>
           </div>
         </div>
       </div>

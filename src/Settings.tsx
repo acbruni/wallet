@@ -20,6 +20,7 @@ import {
   History,
   KeyRound,
   LockKeyhole,
+  ScanFace,
   Keyboard,
   Landmark,
   LogOut,
@@ -52,6 +53,7 @@ import {
   setupLink,
   SyncError,
   type SyncConfig,
+  isAuthor,
 } from "./github";
 import { overwrite, selectAll } from "./formParts";
 import { Doodle, type DoodleKind } from "./Doodle";
@@ -59,7 +61,9 @@ import { applyIcons } from "./platform";
 import { loadPalette, loadTheme, markPrefs, savePalette, saveTheme, type PaletteId, type ThemeId } from "./palette";
 import { accountIdOf, accountOf, activeBankAccounts, bankIdOf, mergeLedgers, parseCsv, parseLedger, serializeLedger, uid, formatIban, isValidIban, normalizeIban, type BankAccount, type Ledger, type Tx } from "./ledger";
 import type { SyncStatus } from "./useLedger";
-import { savedCode } from "./Access";
+import { codeFor, currentQuarter } from "./accessCodes";
+import { bioName, loadLock, sharedLock } from "./lockStore";
+import { LockPage } from "./Lock";
 import { ColorPicker, ThemePicker } from "./LookPickers";
 import { QrScanner } from "./QrScanner";
 import { centsToInput, fmt, parseAmountToCents } from "./ui";
@@ -102,7 +106,7 @@ function buildCsv(l: Ledger): ExportFile {
         accountOf(t) === "contanti"
           ? "Contanti"
           : accounts.length > 1
-            ? (accounts.find((a) => a.id === accountIdOf(t))?.name ?? "Conto")
+            ? cell(accounts.find((a) => a.id === accountIdOf(t))?.name ?? "Conto")
             : "Conto",
         cell(t.category),
         (t.amountCents / 100).toFixed(2).replace(".", ","),
@@ -165,12 +169,13 @@ function Row({
   );
 }
 
-export type SettingsPage = null | "github" | "conto" | `conto/${string}` | "contanti" | "aiuto" | "privacy" | "cancella" | "nuovo-conto";
+export type SettingsPage = null | "github" | "conto" | `conto/${string}` | "contanti" | "aiuto" | "privacy" | "blocco" | "cancella" | "nuovo-conto";
 export const SETTINGS_TITLE: Record<string, string> = {
   github: "Account GitHub",
   conto: "Saldo iniziale",
   contanti: "Contanti iniziali",
   aiuto: "Come si usa",
+  blocco: "Blocco dell'app",
   privacy: "Privacy",
   cancella: "Cancella tutto",
   "nuovo-conto": "Nuovo conto",
@@ -186,11 +191,17 @@ function useAspetto<T>(load: () => T): [T, (v: T) => void] {
   return [cur, setCur];
 }
 
-const AUTHOR = "acbruni";
-
-function CodeRow({ code }: { code: string }) {
+function CodeRow({ seed }: { seed: string }) {
+  const [code, setCode] = useState("");
+  const quarter = currentQuarter();
+  useEffect(() => {
+    let on = true;
+    void codeFor(quarter, seed).then((c) => on && setCode(`${c.slice(0, 4)}-${c.slice(4)}`));
+    return () => { on = false; };
+  }, [quarter, seed]);
   const [done, setDone] = useState(false);
   const send = async () => {
+    if (!code) return;
     const text = `Wallet: ${location.origin}${location.pathname}\nCodice di accesso: ${code}`;
     if (typeof navigator.share === "function") {
       try { await navigator.share({ text }); } catch {}
@@ -246,6 +257,7 @@ export function SettingsView({
   syncNow,
   onDeleteAll,
   hidden,
+  lockSeen,
   onTour,
   onSkipSync,
 }: {
@@ -259,11 +271,13 @@ export function SettingsView({
   syncNow: () => void;
   onDeleteAll: () => Promise<boolean>;
   hidden: boolean;
+  lockSeen: number;
   onTour: () => void;
   onSkipSync?: () => void;
 }) {
   const [msg, setMsg] = useState("");
   const [find, setFind] = useState("");
+  const lock = page === null ? loadLock() : null;
   const syncAspetto = () => {
     const at = Date.now();
     markPrefs(at);
@@ -338,6 +352,8 @@ export function SettingsView({
         const stamped: Ledger = {
           ...incoming,
           clearedAt: 0,
+          lock: undefined,
+          access: undefined,
           initialBalanceUpdatedAt: now,
           initialCashUpdatedAt: now,
           transactions: incoming.transactions.map((t) => ({ ...t, updatedAt: now })),
@@ -408,7 +424,7 @@ export function SettingsView({
           <Group title="Sincronizzazione" tour="sync">
             <Row icon={<Cloud size={17} />} label="Account GitHub" keys="sincronizzazione token repository collega qr link" value={config ? config.repo : "Non collegato"} onClick={() => setPage("github")} />
             {config && <Row icon={<RefreshCw size={17} />} label="Sincronizza ora" keys="sincronizzazione aggiorna" value={syncValue} onClick={syncNow} chevron={false} />}
-            {config?.owner.toLowerCase() === AUTHOR && savedCode() && <CodeRow code={savedCode()!} />}
+            {config && isAuthor(config) && ledger.access && <CodeRow seed={ledger.access} />}
           </Group>
           <Group title="Aspetto" tour="aspetto">
             <ColorRow onPick={syncAspetto} />
@@ -428,6 +444,9 @@ export function SettingsView({
             <Row icon={<Banknote size={17} />} label="Contanti" keys="saldo iniziale" value={fmt(ledger.initialCashCents, hidden)} onClick={() => setPage("contanti")} />
             <Row icon={<Plus size={17} />} label="Aggiungi conto" keys="nuovo conto banca" onClick={() => setPage("nuovo-conto")} />
           </Group>
+          <Group title="Sicurezza" tour="sicurezza">
+            <Row icon={<LockKeyhole size={17} />} label="Blocco dell'app" keys="sicurezza codice numerico pin face id touch id impronta" value={lock ? (lock.credential ? `Codice e ${bioName}` : "Codice") : "Disattivato"} onClick={() => setPage("blocco")} />
+          </Group>
           <Group title="Dati" tour="dati">
             <Row icon={<Download size={17} />} label="Esporta CSV" keys="dati esporta excel" chevron={false} onClick={() => void shareOrDownload(buildCsv(ledger))} />
             <Row
@@ -435,7 +454,7 @@ export function SettingsView({
               label="Backup completo"
               keys="dati salva copia json"
               chevron={false}
-              onClick={() => void shareOrDownload({ filename: `wallet-backup-${new Date().toISOString().slice(0, 10)}.json`, content: serializeLedger(ledger), mime: "application/json" })}
+              onClick={() => void shareOrDownload({ filename: `wallet-backup-${new Date().toISOString().slice(0, 10)}.json`, content: serializeLedger({ ...ledger, lock: undefined, access: undefined }), mime: "application/json" })}
             />
             <Row icon={<Upload size={17} />} label="Importa" keys="dati ripristina csv backup" value="CSV o backup" chevron={false} onClick={() => fileRef.current?.click()} />
           </Group>
@@ -496,6 +515,7 @@ export function SettingsView({
       {page === "contanti" && <AmountPage label="Contanti da cui partire" cents={ledger.initialCashCents} onSave={(c) => { update((l) => ({ ...l, initialCashCents: c, initialCashUpdatedAt: Date.now() })); setPage(null); }} />}
       {page === "aiuto" && <HelpPage />}
       {page === "privacy" && <PrivacyPage />}
+      {page === "blocco" && <LockPage key={lockSeen} header={<InfoHeader doodle="lock" title="Wallet solo per te" text={`Proteggi l'app con un codice e, se vuoi, con ${bioName === "Impronta o volto" ? "l'impronta o il volto" : bioName}. È facoltativo.`} />} synced={!!config} onShare={() => update((l) => ({ ...l, lock: sharedLock(l.lock) }))} />}
       {page === "cancella" && (
         <DeletePage
           config={config}
@@ -766,7 +786,8 @@ const PRIVACY: [ReactNode, string, string][] = [
   [<Smartphone size={17} />, "Dati sul tuo dispositivo", "Wallet non ha un server. I movimenti sono salvati nel browser di questo dispositivo e non lasciano il telefono o il computer, a meno che tu non scelga di sincronizzarli."],
   [<Cloud size={17} />, "Sincronizzazione facoltativa", "Se colleghi GitHub, i dati vengono scritti direttamente nella tua repository privata, senza passare da altri servizi. Solo tu puoi vederla. Anche i conti aggiuntivi, gli obiettivi del Salvadanaio e il colore e il tema scelti in Aspetto stanno nello stesso file e vengono cancellati con Cancella tutto."],
   [<KeyRound size={17} />, "Il tuo token", "Il token di GitHub resta salvato solo su questo dispositivo e può accedere unicamente alla repository dei dati che hai scelto. Puoi revocarlo in qualsiasi momento dalle impostazioni di GitHub."],
-  [<LockKeyhole size={17} />, "Il codice di accesso", "Il codice che inserisci al primo avvio resta salvato solo su questo dispositivo. Serve ad aprire l'app e non contiene informazioni su di te. Wallet legge gli appunti solo quando tocchi un pulsante per incollare."],
+  [<LockKeyhole size={17} />, "Il codice di accesso", "Il codice che inserisci al primo avvio resta salvato solo su questo dispositivo. Serve ad aprire l'app, non contiene informazioni su di te e non ti verrà più chiesto, anche quando ne esce uno nuovo. Wallet legge gli appunti solo quando tocchi un pulsante per incollare."],
+  [<ScanFace size={17} />, "Il blocco dell'app", "Se lo attivi, il codice numerico è salvato in forma non leggibile su questo dispositivo e, se colleghi GitHub, anche nella tua repository privata, così vale su tutti i tuoi dispositivi. Non entra nei backup. Usa un codice diverso da quello del telefono: con sole 6 cifre, chi avesse accesso alla repository potrebbe ricavarlo. Face ID, Touch ID e l'impronta sono gestiti dal dispositivo: Wallet non vede mai il tuo volto o le tue impronte, riceve soltanto l'esito. Per usarli viene creata una passkey chiamata Wallet, che trovi tra le tue password e puoi eliminare quando vuoi. Il blocco tiene lontano chi prende in mano il dispositivo sbloccato, ma non cifra i dati salvati."],
   [<QrCode size={17} />, "Il codice QR", "Il codice QR e il link per collegare un altro dispositivo contengono il tuo token di GitHub: chi li ha può collegarsi alla repository dei tuoi dati. Trattali come una password: non mostrarli, fotografarli o inviarli ad altri e se usi il link mandalo solo a te stesso. Se sospetti che qualcuno li abbia visti, revoca il token dalle impostazioni di GitHub e creane uno nuovo."],
   [<ScanLine size={17} />, "La fotocamera", "Wallet usa la fotocamera solo quando premi Inquadra il codice QR e solo per leggere quel codice. Le immagini non vengono salvate né inviate da nessuna parte e la fotocamera si spegne appena il codice è letto o chiudi la finestra."],
   [<ExternalLink size={17} />, "Link degli obiettivi", "Il link di un obiettivo è salvato insieme agli altri dati. Wallet non lo visita da solo: il negozio viene aperto, in una nuova scheda, solo quando tocchi l'icona accanto al nome e da quel momento vale l'informativa sulla privacy di quel sito. I link copiati da un negozio o da un'app possono contenere codici di tracciamento del negozio stesso, di solito dopo il punto interrogativo: Wallet li conserva come li incolli, quindi se preferisci puoi toglierli prima di salvare."],
@@ -863,7 +884,7 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <Trash2 size={17} />,
         title: "Eliminare un abbonamento",
-        text: "Scorri la sua riga verso destra e tocca Elimina; dal computer apri l'abbonamento e clicca Elimina abbonamento. Non verrà più addebitato e i movimenti già pagati restano. Se elimini un addebito dai movimenti, sparisce solo quello e l'abbonamento continua.",
+        text: "Scorri la sua riga verso destra e tocca Elimina; dal computer apri l'abbonamento e clicca Elimina abbonamento. Non verrà più addebitato e i movimenti già pagati restano. Ogni addebito entra nei movimenti solo il giorno in cui scade: se disdici prima, non viene registrato. Se elimini un addebito dai movimenti, sparisce solo quello e l'abbonamento continua.",
       },
       {
         icon: <History size={17} />,
@@ -910,7 +931,7 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
       {
         icon: <Plane size={17} />,
         title: "Un viaggio",
-        text: "Nella pagina Viaggi tocca Nuovo viaggio e indica il luogo e le date. Nella scheda del viaggio, con Aggiungi movimento registri le spese come al solito: si scalano dal conto o dai contanti scelti in Pagato con. Nel mese compaiono con la categoria Viaggio e il luogo come nota; nella scheda del viaggio invece vedi per cosa hai speso, i giorni e la media al giorno, con il riquadro Dove sono andati i soldi. Finite le date, il viaggio passa tra i Conclusi. In fondo alla scheda trovi Modifica luogo e date. Per eliminare un viaggio scorri la sua riga verso destra nell'elenco e tocca Elimina; dal computer usa Elimina viaggio in fondo alla scheda. Wallet chiede se eliminare anche le spese, che spariscono dal conto, dai contanti e dallo storico, o lasciarle con la categoria Viaggio.",
+        text: "Nella pagina Viaggi tocca Nuovo viaggio e indica il luogo e le date. Nella scheda del viaggio, con Aggiungi movimento registri le spese come al solito: si scalano dal conto o dai contanti scelti in Pagato con. Nel mese e nello storico ogni viaggio è un movimento solo, con le sue date e il totale pagato con il conto oppure in contanti: toccandolo si apre la scheda del viaggio. Se le spese cadono in mesi diversi, ogni mese ha le sue date e il suo totale. Cercando una singola spesa nello storico la trovi con il nome del viaggio. Nella scheda del viaggio vedi per cosa hai speso, i giorni e la media al giorno, con il riquadro Dove sono andati i soldi. Finite le date, il viaggio passa tra i Conclusi. In fondo alla scheda trovi Modifica luogo e date. Per eliminare un viaggio scorri la sua riga verso destra nell'elenco e tocca Elimina; dal computer usa Elimina viaggio in fondo alla scheda. Wallet chiede se eliminare anche le spese, che spariscono dal conto, dai contanti e dallo storico, o lasciarle con la categoria Viaggio.",
         steps: ["Viaggi › Nuovo viaggio: luogo e date.", "Apri il viaggio e tocca Aggiungi movimento.", "Per cambiare luogo o date usa Modifica luogo e date in fondo alla scheda."],
       },
     ],
@@ -943,6 +964,12 @@ const HELP_SECTIONS: { title: string; items: HelpItem[] }[] = [
         title: "Sincronizzare con GitHub",
         text: "Collegando una tua repository privata di GitHub ritrovi gli stessi dati su telefono, tablet e computer. La sincronizzazione parte da sola all'apertura e ogni pochi minuti; puoi avviarla subito da Sincronizza ora.",
         steps: ["Apri Impostazioni › Account GitHub.", "Accedi a GitHub o registrati gratis dal collegamento nella pagina.", "Segui i passaggi numerati, uno alla volta, fino a premere Collega.", "Per un altro dispositivo: su quello già collegato premi Collega un altro dispositivo; su quello nuovo apri Impostazioni › Account GitHub, premi Inquadra il codice QR e inquadralo. In alternativa copia il link, mandalo a te stesso e incollalo nella stessa pagina."],
+      },
+      {
+        icon: <LockKeyhole size={17} />,
+        title: "Bloccare l'app",
+        text: "Puoi proteggere Wallet con un codice di 6 cifre e, se vuoi, anche con Face ID, Touch ID o l'impronta. È facoltativo. Se hai collegato GitHub il codice vale su tutti i tuoi dispositivi, mentre Face ID si attiva su ognuno. Se disattivi il codice si disattiva tutto, ovunque; se disattivi Face ID il codice resta.",
+        steps: ["Apri Impostazioni › Blocco dell'app e attiva Codice numerico.", "Scegli il codice e ripetilo.", "Se vuoi, attiva anche Face ID.", "Scegli dopo quanto tempo bloccare l'app quando esci.", "Se dimentichi il codice, tocca Codice dimenticato? e cancella i dati dal dispositivo. Ritrovi solo quelli già sincronizzati con GitHub o salvati in un backup. Ricollegando GitHub il vecchio codice viene tolto da tutti i dispositivi."],
       },
       {
         icon: <Download size={17} />,

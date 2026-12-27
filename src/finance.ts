@@ -48,6 +48,18 @@ export function balanceAt(l: Ledger, scope: Scope, iso: string): number {
   return b;
 }
 
+export function forecastAt(l: Ledger, scope: Scope, iso: string): number {
+  const known = new Set(l.transactions.map((t) => t.id));
+  let b = balanceAt(l, scope, iso);
+  for (const r of liveRules(l)) {
+    if (!r.active || accountIdOf(r) !== scope) continue;
+    for (const d of nextDates(r, todayLocal(), iso)) {
+      if (!known.has(`r_${r.id}_${d.slice(0, 7)}`)) b += r.kind === "entrata" ? r.amountCents : -r.amountCents;
+    }
+  }
+  return b;
+}
+
 type MonthAgg = { month: string; inc: number; exp: number; count: number };
 
 export function monthsFor(rows: Tx[], scope: Scope, nowKey: string) {

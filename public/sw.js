@@ -1,6 +1,18 @@
-const CACHE = "wallet-v86";
+const CACHE = "wallet-v95";
+async function prepare() {
+  const cache = await caches.open(CACHE);
+  await cache.addAll([new Request("./", { cache: "reload" }), "./manifest.webmanifest", "./icon-192.png?v=4"]);
+  const html = await (await cache.match("./")).text();
+  const assets = [...new Set(html.match(/\.\/assets\/[\w.-]+\.(?:js|css)/g) ?? [])];
+  await cache.addAll(assets);
+  for (const path of assets.filter((a) => a.endsWith(".css"))) {
+    const css = await (await cache.match(path)).text();
+    const fonts = [...css.matchAll(/url\(["']?([^"')]+\.woff2)["']?\)/g)].map((m) => new URL(m[1], new URL(path, self.location.href)).href);
+    await Promise.allSettled([...new Set(fonts)].map((f) => cache.add(f)));
+  }
+}
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "./manifest.webmanifest", "./icon-192.png?v=4"])).then(() => self.skipWaiting()));
+  e.waitUntil(prepare().then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(
@@ -12,7 +24,7 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
   if (url.pathname.includes("/assets/")) {
     e.respondWith(
-      caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
+      caches.match(e.request, { ignoreVary: true }).then((hit) => hit || fetch(e.request).then((res) => {
         if (res.ok) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(e.request, copy));
@@ -31,6 +43,6 @@ self.addEventListener("fetch", (e) => {
         }
         return res;
       })
-      .catch(() => caches.match(e.request).then((hit) => hit || caches.match("./"))),
+      .catch(() => caches.match(e.request, { ignoreVary: true }).then((hit) => hit || caches.match("./", { ignoreVary: true }))),
   );
 });
